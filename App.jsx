@@ -448,7 +448,7 @@ function Login({ motivo }) {
               ))}
               {gente.length === 0 && <p className="text-sm text-slate-400">Cargando usuarios...</p>}
             </div>
-            <p className="text-[10px] text-slate-300 text-center mt-5">v3.10</p>
+            <p className="text-[10px] text-slate-300 text-center mt-5">v3.11</p>
           </>
         )}
 
@@ -849,30 +849,11 @@ function NuevaVisita({ user, clientes, pueblos, onGuardado, onActiva, tick }) {
     const montoOrden = f.hubo_orden
       ? (esVenta ? Number(f.orden_entregado) || 0 : ent + ped)
       : null;
-    // La foto es obligatoria y tiene que quedar guardada SI O SI: primero
-    // subimos las fotos (con reintentos) y la visita NO se crea hasta que
-    // esten arriba. Si no hay senal, no se guarda nada y el borrador se
-    // queda, asi el vendedor no pierde la visita y reintenta despues.
+    // La politica de seguridad del storage exige que la foto se suba a la
+    // carpeta de una visita que YA existe y es del vendedor. Por eso creamos
+    // la visita PRIMERO y luego subimos la foto a su carpeta, con reintentos
+    // por si la senal falla. La foto ya es obligatoria desde el formulario.
     const fotosLocal = fotos;
-    const subidas = [];
-    if (fotosLocal.length) {
-      setMsg("Subiendo foto...");
-      for (let i = 0; i < fotosLocal.length; i++) {
-        const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${i}.jpg`;
-        let ok = false;
-        for (let intento = 0; intento < 3 && !ok; intento++) {
-          const { error: eUp } = await supabase.storage
-            .from("visitas").upload(path, fotosLocal[i].blob, { contentType: "image/jpeg" });
-          if (!eUp) ok = true;
-          else { console.warn("foto reintento", intento, eUp.message); await new Promise((r) => setTimeout(r, 1200)); }
-        }
-        if (!ok) {
-          setBusy(false);
-          return setMsg("No se pudo subir la foto (señal). No se guardó nada — intenta otra vez cuando tengas señal.");
-        }
-        subidas.push({ path, tomada_at: fotosLocal[i].tomada_at });
-      }
-    }
 
     const { data, error } = await supabase.from("visitas").insert({
       vendedor_id: user.id,
@@ -904,11 +885,22 @@ function NuevaVisita({ user, clientes, pueblos, onGuardado, onActiva, tick }) {
 
     const idVisita = data.id;
 
-    // Enlazar las fotos (ya subidas) con la visita
-    if (subidas.length) {
-      await supabase.from("visita_fotos").insert(
-        subidas.map((s) => ({ visita_id: idVisita, path: s.path, tomada_at: s.tomada_at }))
-      );
+    // Subir cada foto a la carpeta de la visita, con 3 reintentos por senal.
+    let subidas = 0;
+    if (fotosLocal.length) setMsg("Subiendo foto...");
+    for (let i = 0; i < fotosLocal.length; i++) {
+      const path = `${idVisita}/${Date.now()}-${i}.jpg`;
+      let ok = false;
+      for (let intento = 0; intento < 3 && !ok; intento++) {
+        const { error: eUp } = await supabase.storage
+          .from("visitas").upload(path, fotosLocal[i].blob, { contentType: "image/jpeg" });
+        if (!eUp) ok = true;
+        else { console.warn("foto reintento", intento, eUp.message); await new Promise((r) => setTimeout(r, 1200)); }
+      }
+      if (ok) {
+        await supabase.from("visita_fotos").insert({ visita_id: idVisita, path, tomada_at: fotosLocal[i].tomada_at });
+        subidas++;
+      }
     }
 
     const hecho = esVenta ? "Venta guardada." : `Visita guardada en ${Math.floor(segs / 60)}m ${segs % 60}s.`;
@@ -919,8 +911,10 @@ function NuevaVisita({ user, clientes, pueblos, onGuardado, onActiva, tick }) {
     supabase.functions.invoke("visita-email", { body: { visita_id: idVisita } })
       .catch((e) => console.warn("email no salió", e));
 
-    setMsg(`${hecho} Te llegó la confirmación por email.`);
-    setTimeout(() => setMsg(""), 4000);
+    setMsg(fotosLocal.length && subidas < fotosLocal.length
+      ? `${hecho} Ojo: una foto no subió por señal, revísalo.`
+      : `${hecho} Te llegó la confirmación por email.`);
+    setTimeout(() => setMsg(""), 4500);
   }
 
   async function guardarActividad() {
