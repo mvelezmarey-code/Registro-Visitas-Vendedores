@@ -32,8 +32,11 @@ const borrar = (k) => { try { localStorage.removeItem(k); } catch {} };
    Este boton borra el service worker y las caches del navegador y vuelve a
    cargar el app con un parametro nuevo en la URL para forzar la version fresca.
    La sesion NO se pierde (vive en localStorage y no se toca). */
-const APP_VERSION = "v3.13";
+const APP_VERSION = "v3.14";
+const K_TAB_VOLVER = "rv.tab_volver";
+let TAB_ACTUAL = null; // la pantalla principal lo mantiene al dia
 async function actualizarApp() {
+  if (TAB_ACTUAL) guardar(K_TAB_VOLVER, TAB_ACTUAL); // para volver a la misma pestana
   try {
     if ("serviceWorker" in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -2358,6 +2361,7 @@ export default function App() {
   const [pueblos, setPueblos] = useState([]);
   const [visitas, setVisitas] = useState([]);
   const [tab, setTab] = useState("nueva");
+  useEffect(() => { TAB_ACTUAL = tab; }, [tab]);
   const [preset, setPreset] = useState("semana");
   const [desde, setDesde] = useState(rango("semana")[0]);
   const [hasta, setHasta] = useState(rango("semana")[1]);
@@ -2394,9 +2398,10 @@ export default function App() {
     (async () => {
       const { data } = await supabase.from("usuarios").select("*").eq("id", sesion.user.id).single();
       setUser(data);
-      // Todos arrancan en el inicio (formulario). El admin ademas carga la
-      // lista de vendedores para las pestanas de visitas y stats.
-      setTab("nueva");
+      // Todos arrancan en el inicio (formulario), salvo que vengan del boton
+      // "Actualizar": en ese caso se vuelve a la pestana donde estaban.
+      const volverA = leer(K_TAB_VOLVER);
+      if (volverA) { borrar(K_TAB_VOLVER); setTab(volverA); } else setTab("nueva");
       if (data?.rol === "admin") {
         // vendedores + cualquier admin que tambien corra ruta (como Alejandro)
         const { data: v } = await supabase.from("usuarios")
