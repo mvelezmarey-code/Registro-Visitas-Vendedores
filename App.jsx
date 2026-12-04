@@ -27,6 +27,28 @@ const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const borrar = (k) => { try { localStorage.removeItem(k); } catch {} };
 
+/* ---- Version y boton "Actualizar" ----
+   Los celulares a veces se quedan con una version vieja guardada en cache.
+   Este boton borra el service worker y las caches del navegador y vuelve a
+   cargar el app con un parametro nuevo en la URL para forzar la version fresca.
+   La sesion NO se pierde (vive en localStorage y no se toca). */
+const APP_VERSION = "v3.13";
+async function actualizarApp() {
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {}
+  const u = new URL(window.location.href);
+  u.searchParams.set("v", String(Date.now()));
+  window.location.replace(u.toString());
+}
+
 /* ---- Datos nuevos de la visita ----
    canal: como entro la venta. "visita" es la visita normal al negocio.
    La orden se parte en dos: orden_entregado (lo que el vendedor dejo de su
@@ -448,7 +470,10 @@ function Login({ motivo }) {
               ))}
               {gente.length === 0 && <p className="text-sm text-slate-400">Cargando usuarios...</p>}
             </div>
-            <p className="text-[10px] text-slate-300 text-center mt-5">v3.12</p>
+            <button type="button" onClick={actualizarApp}
+              className="block mx-auto mt-5 text-[11px] text-slate-400 underline underline-offset-2 px-3 py-2">
+              Actualizar app · {APP_VERSION}
+            </button>
           </>
         )}
 
@@ -2447,8 +2472,14 @@ export default function App() {
             <div className="font-bold">Hola, {user.nombre?.split(" ")[0]}</div>
             <div className="text-xs text-slate-400">{esAdmin ? "Admin" : "Vendedor"}</div>
           </div>
-          <button onClick={async () => { await salir(); setSesion(null); setUser(null); }}
-            className="text-sm text-slate-300 px-2 py-3">Salir</button>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={actualizarApp} title={APP_VERSION}
+              className="text-xs text-slate-300 px-2 py-3 border border-slate-700 rounded-lg leading-none">
+              Actualizar
+            </button>
+            <button onClick={async () => { await salir(); setSesion(null); setUser(null); }}
+              className="text-sm text-slate-300 px-2 py-3">Salir</button>
+          </div>
         </div>
       </header>
 
