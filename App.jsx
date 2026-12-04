@@ -448,7 +448,7 @@ function Login({ motivo }) {
               ))}
               {gente.length === 0 && <p className="text-sm text-slate-400">Cargando usuarios...</p>}
             </div>
-            <p className="text-[10px] text-slate-300 text-center mt-5">v3.11</p>
+            <p className="text-[10px] text-slate-300 text-center mt-5">v3.12</p>
           </>
         )}
 
@@ -1995,7 +1995,8 @@ function ListaGastos({ user, esAdmin, vendedores }) {
   async function cargar() {
     const [anio, m] = mes.split("-").map(Number);
     const desde = `${anio}-${String(m).padStart(2, "0")}-01`;
-    const hasta = `${anio}-${String(m + 1 > 12 ? 1 : m + 1).padStart(2, "0")}-01`;
+    // En diciembre el mes siguiente es enero del AÑO SIGUIENTE (antes dejaba el mismo año y la lista salía vacía)
+    const hasta = m === 12 ? `${anio + 1}-01-01` : `${anio}-${String(m + 1).padStart(2, "0")}-01`;
 
     let q = supabase.from("v_gastos").select("*")
       .gte("fecha", desde).lt("fecha", hasta).order("created_at", { ascending: false });
