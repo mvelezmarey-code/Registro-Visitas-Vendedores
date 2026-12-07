@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -32,7 +32,7 @@ const borrar = (k) => { try { localStorage.removeItem(k); } catch {} };
    Este boton borra el service worker y las caches del navegador y vuelve a
    cargar el app con un parametro nuevo en la URL para forzar la version fresca.
    La sesion NO se pierde (vive en localStorage y no se toca). */
-const APP_VERSION = "v3.18";
+const APP_VERSION = "v3.19";
 const K_TAB_VOLVER = "rv.tab_volver";
 let TAB_ACTUAL = null; // la pantalla principal lo mantiene al dia
 async function actualizarApp() {
@@ -1566,7 +1566,7 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
 }
 
 /* ------------------------------------------------- LISTA VISITAS */
-function Revision({ v, esAdmin, onCambio }) {
+function Revision({ v, esAdmin, onCambio, sinBorde }) {
   const [busy, setBusy] = useState(false);
 
   async function marcar(valor) {
@@ -1578,7 +1578,7 @@ function Revision({ v, esAdmin, onCambio }) {
 
   if (v.revisada) {
     return (
-      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+      <div className={`flex items-center justify-between ${sinBorde ? "h-11 px-1" : "mt-3 pt-3 border-t border-slate-100"}`}>
         <span className="text-xs text-emerald-700 font-medium inline-flex items-center gap-1">
           <IconCheck className="w-3 h-3" /> Revisada por {v.revisada_nombre}
         </span>
@@ -1593,21 +1593,66 @@ function Revision({ v, esAdmin, onCambio }) {
   if (!esAdmin) return null;
 
   return (
-    <div className="mt-3 pt-3 border-t border-slate-100">
+    <div className={sinBorde ? "" : "mt-3 pt-3 border-t border-slate-100"}>
       <button onClick={() => marcar(true)} disabled={busy}
-        className="w-full border border-slate-300 rounded-lg py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
+        className={sinBorde
+          ? "w-full bg-slate-900 text-white rounded-lg h-11 text-sm font-semibold disabled:opacity-50"
+          : "w-full border border-slate-300 rounded-lg py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"}>
         {busy ? "Guardando..." : "Marcar como revisada"}
       </button>
     </div>
   );
 }
 
-function Tarjeta({ v, esAdmin, verFecha, onCambio }) {
+const horaCorta = (ts) => ts
+  ? new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Puerto_Rico" }).toLowerCase()
+  : "";
+
+// Fila basica de la lista: cliente, hora · pueblo · vendedor, monto. Al tocar se abre el detalle.
+function FilaVisita({ v, esAdmin, verFecha, onAbrir }) {
+  const soloPedido = v.hubo_orden && entregado(v) === 0 && pedido(v) > 0;
+  const pendiente = esVisita(v) && !v.revisada;
+  return (
+    <button onClick={onAbrir}
+      className="w-full text-left flex items-center gap-3 px-3.5 py-3 border-t border-slate-100 first:border-t-0 active:bg-slate-50">
+      {esAdmin && <span className={`w-2 h-2 rounded-full shrink-0 ${pendiente ? "bg-amber-500" : "bg-slate-300"}`} />}
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-[15px] text-slate-900 truncate">{v.cliente}</span>
+        <span className="block text-xs text-slate-500 mt-0.5 truncate">
+          {verFecha && `${v.fecha} · `}{horaCorta(v.created_at)}{v.created_at && " · "}{v.pueblo}
+          {esAdmin && v.vendedor && ` · ${v.vendedor}`}
+          {!esVisita(v) && " · tel."}
+        </span>
+      </span>
+      <span className="text-right shrink-0">
+        {v.hubo_orden ? (
+          <>
+            <span className={`block text-[15px] font-extrabold tracking-tight tabular-nums ${soloPedido ? "text-amber-700" : "text-slate-900"}`}>{dolares(v.orden_monto)}</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">{soloPedido ? "Pedido" : "Orden"}</span>
+          </>
+        ) : v.hubo_cobro ? (
+          <>
+            <span className="block text-[15px] font-extrabold tracking-tight tabular-nums text-slate-900">{dolares(v.cobro_monto)}</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Cobro</span>
+          </>
+        ) : (
+          <>
+            <span className="block text-[15px] text-slate-300">—</span>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sin orden</span>
+          </>
+        )}
+      </span>
+      <IconChevron className="w-3 h-3 text-slate-300 shrink-0" />
+    </button>
+  );
+}
+
+// Pantalla de detalle de una visita: toda la informacion, grande y ordenada.
+function DetalleVisita({ v, esAdmin, onVolver, onCambio, tituloVolver }) {
+  const [menu, setMenu] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const [errorEliminar, setErrorEliminar] = useState("");
-  // Visor de fotos dentro de la app: la foto abre en grande aqui mismo,
-  // sin abrir la URL firmada (con su token) en el navegador.
   const [fotoAbierta, setFotoAbierta] = useState(null);
 
   async function eliminarVisita() {
@@ -1615,128 +1660,132 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio }) {
     setErrorEliminar("");
     const { error } = await supabase.from("visitas").delete().eq("id", v.id);
     setEliminando(false);
-    if (error) {
-      setErrorEliminar("No se pudo eliminar: " + error.message);
-      return;
-    }
+    if (error) { setErrorEliminar("No se pudo eliminar: " + error.message); return; }
     onCambio();
+    onVolver();
   }
 
+  const d = new Date(v.fecha + "T12:00:00");
+  const fechaTxt = d.toLocaleDateString("es-PR", { weekday: "short", day: "numeric", month: "short" });
+  const Caja = ({ n, l, acento }) => (
+    <div className="bg-slate-50 rounded-xl px-3 py-2.5">
+      <div className={`text-[17px] font-extrabold tracking-tight tabular-nums ${acento ? "text-amber-700" : "text-slate-900"}`}>{n}</div>
+      <div className="text-[11px] text-slate-500 mt-0.5">{l}</div>
+    </div>
+  );
+
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4">
-      <div className="flex justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-semibold text-slate-900">{v.cliente}</div>
-          <div className="text-sm text-slate-500">
-            {verFecha && `${v.fecha} · `}{v.pueblo}{esAdmin && ` · ${v.vendedor}`}
-            {v.segundos != null && ` · ${Math.floor(v.segundos / 60)}m ${v.segundos % 60}s`}
+    <div>
+      <button onClick={onVolver} className="text-sm text-slate-500 mb-3 flex items-center gap-1">
+        <span className="text-lg leading-none">‹</span> {tituloVolver || "Visitas"}
+      </button>
+
+      <div className="bg-white rounded-2xl border border-slate-200 p-4">
+        <h2 className="text-xl font-bold text-slate-900 leading-tight">{v.cliente}</h2>
+        <p className="text-sm text-slate-500 mt-1">
+          {v.pueblo} · {fechaTxt}{v.created_at && `, ${horaCorta(v.created_at)}`}
+          {esAdmin && v.vendedor && ` · ${v.vendedor}`}
+          {esVisita(v)
+            ? (v.segundos != null && ` · ${Math.floor(v.segundos / 60)} min en tienda`)
+            : ` · venta por ${(CANALES[v.canal] || v.canal).toLowerCase()}, sin visita`}
+        </p>
+        {v.pueblo_corregido && (
+          <p className="text-xs text-amber-700 mt-1">Pueblo corregido · en el sistema está en {v.pueblo_registrado}</p>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <Caja n={v.hubo_orden ? dolares(v.orden_monto) : "—"} l="Orden" />
+          {conDesglose(v)
+            ? <>
+                <Caja n={dolares(entregado(v))} l="De la camioneta" />
+                <Caja n={dolares(pedido(v))} l={pedido(v) > 0 && v.pedido_motivo ? `Pedido a Marey · ${(MOTIVOS[v.pedido_motivo] || "").toLowerCase()}` : "Pedido a Marey"} acento={pedido(v) > 0} />
+              </>
+            : <Caja n={v.hubo_cobro ? dolares(v.cobro_monto) : "—"} l="Cobrado" />}
+          {conDesglose(v) && <Caja n={v.hubo_cobro ? dolares(v.cobro_monto) : "—"} l="Cobrado" />}
+        </div>
+
+        {esVisita(v) && (
+          <div className="grid grid-cols-2 gap-1.5 mt-4">
+            {[["Cuenta", v.estado_cuenta_ok], ["Créditos", v.creditos_ok], ["Góndola", v.gondola_ok], ["Orden", v.hubo_orden]].map(([l, ok]) => (
+              <div key={l} className={`flex justify-between items-center px-3 py-2 rounded-lg text-sm font-semibold ${ok ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-400"}`}>
+                {l}{ok ? <IconCheck className="w-3.5 h-3.5" /> : <IconX className="w-3.5 h-3.5" />}
+              </div>
+            ))}
           </div>
-          {!esVisita(v) && (
-            <span className="inline-block mt-1 bg-accent-soft text-accent text-xs font-bold px-2 py-0.5 rounded-full">
-              Venta por {(CANALES[v.canal] || v.canal).toLowerCase()}, sin visita
-            </span>
-          )}
-          {conDesglose(v) && (
-            <div className="text-xs text-slate-600 mt-1">
-              {entregado(v) > 0 && <span className="text-emerald-700 font-semibold">{money(entregado(v))} entregado de la camioneta</span>}
-              {entregado(v) > 0 && pedido(v) > 0 && <span className="text-slate-300"> · </span>}
-              {pedido(v) > 0 && <span className="text-amber-700 font-semibold">{money(pedido(v))} pedido a Marey</span>}
-              {pedido(v) > 0 && v.pedido_motivo && <div className="text-slate-500">Motivo: {(MOTIVOS[v.pedido_motivo] || "").toLowerCase()}</div>}
+        )}
+
+        {v.fotos?.length > 0 && (
+          <>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-5 mb-2">Fotos de la tienda</div>
+            <div className="grid grid-cols-2 gap-2">
+              {v.fotos.map((src, i) => (
+                <button key={i} onClick={() => setFotoAbierta(src)} className="block">
+                  <img src={src} alt={`Foto ${i + 1} de la visita`} className="w-full aspect-square object-cover rounded-xl border border-slate-200" />
+                </button>
+              ))}
             </div>
-          )}
-        </div>
-        <div className="shrink-0 flex flex-col items-end gap-1">
-          {v.hubo_orden && (
-            <span className="bg-violet-100 text-violet-800 text-sm font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">
-              Orden {money(v.orden_monto)}
-            </span>
-          )}
-          {v.hubo_cobro && (
-            <span className="bg-blue-100 text-blue-800 text-sm font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">
-              Cobro {money(v.cobro_monto)}
-            </span>
-          )}
-        </div>
+          </>
+        )}
+
+        {v.notas && (
+          <>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mt-5 mb-2">Notas</div>
+            <div className="bg-slate-50 rounded-xl px-3 py-2.5 text-sm text-slate-700 italic">{v.notas}</div>
+          </>
+        )}
+
+        {esVisita(v) && (
+          <div className="flex items-center gap-2 mt-5">
+            <div className="flex-1"><Revision v={v} esAdmin={esAdmin} onCambio={onCambio} sinBorde /></div>
+            {esAdmin && (
+              <div className="relative shrink-0">
+                <button onClick={() => { setMenu((m) => !m); setConfirmando(false); }} aria-label="Más opciones"
+                  className="w-11 h-11 rounded-lg border border-slate-300 grid place-items-center text-slate-400 text-lg tracking-widest">···</button>
+                {menu && (
+                  <div className="absolute right-0 bottom-full mb-1 w-56 bg-white rounded-xl shadow-lg border border-slate-200 p-1 z-20">
+                    {!confirmando ? (
+                      <button onClick={() => setConfirmando(true)}
+                        className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-red-600">Eliminar visita</button>
+                    ) : (
+                      <div className="px-3 py-2.5">
+                        <div className="text-xs text-red-700 mb-2">¿Eliminar? No se puede deshacer.</div>
+                        <div className="flex gap-2">
+                          <button onClick={eliminarVisita} disabled={eliminando}
+                            className="flex-1 text-xs bg-red-600 text-white rounded-lg py-2 font-semibold disabled:opacity-50">
+                            {eliminando ? "Eliminando…" : "Sí, eliminar"}
+                          </button>
+                          <button onClick={() => { setConfirmando(false); setMenu(false); }}
+                            className="flex-1 text-xs text-slate-600 rounded-lg py-2 font-semibold bg-slate-100">Cancelar</button>
+                        </div>
+                        {errorEliminar && <p className="text-xs text-red-600 mt-2">{errorEliminar}</p>}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      {esVisita(v) && <div className="flex gap-1.5 mt-3 flex-wrap">
-        {[["Cuenta", v.estado_cuenta_ok], ["Créditos", v.creditos_ok],
-          ["Góndola", v.gondola_ok], ["Orden", v.hubo_orden]].map(([l, ok]) => (
-          <span key={l} className={`text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1
-            ${ok ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-400"}`}>
-            {ok ? <IconCheck className="w-3 h-3" /> : <IconX className="w-3 h-3" />}
-            {l}
-          </span>
-        ))}
-      </div>}
-      {v.fotos?.length > 0 && (
-        <div className="flex gap-2 mt-3">
-          {v.fotos.map((src, i) => (
-            <button key={i} onClick={() => setFotoAbierta(src)} className="block">
-              <img src={src} alt={`Foto ${i + 1} de la visita`}
-                className="w-16 h-16 object-cover rounded-lg border border-slate-200" />
-            </button>
-          ))}
-        </div>
-      )}
+
       {fotoAbierta && (
         <div onClick={() => setFotoAbierta(null)}
           className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
-          <img src={fotoAbierta} alt="Foto de la visita"
-            className="max-w-full max-h-full object-contain rounded-lg" />
+          <img src={fotoAbierta} alt="Foto de la visita" className="max-w-full max-h-full object-contain rounded-lg" />
           <button onClick={() => setFotoAbierta(null)} aria-label="Cerrar"
             className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white text-2xl leading-none grid place-items-center">
             &times;
           </button>
         </div>
       )}
-      {v.pueblo_corregido && (
-        <div className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-block">
-          Pueblo corregido — en el sistema está en {v.pueblo_registrado}
-        </div>
-      )}
-      {v.notas && <div className="mt-3 pt-3 border-t border-slate-100 text-sm text-slate-600 italic">{v.notas}</div>}
-      <Revision v={v} esAdmin={esAdmin} onCambio={onCambio} />
-
-      {esAdmin && (
-        <div className="mt-3 pt-3 border-t border-slate-100">
-          {!confirmando ? (
-            <button
-              onClick={() => setConfirmando(true)}
-              className="text-xs text-red-600 underline"
-            >
-              Eliminar visita
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-red-700">
-                ¿Eliminar esta visita? No se puede deshacer.
-              </span>
-              <button
-                onClick={eliminarVisita}
-                disabled={eliminando}
-                className="text-xs bg-red-600 text-white rounded px-2 py-1 font-semibold disabled:opacity-50"
-              >
-                {eliminando ? "Eliminando..." : "Sí, eliminar"}
-              </button>
-              <button
-                onClick={() => setConfirmando(false)}
-                disabled={eliminando}
-                className="text-xs text-slate-500 underline"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
-          {errorEliminar && (
-            <p className="text-xs text-red-600 mt-1">{errorEliminar}</p>
-          )}
-        </div>
-      )}
     </div>
   );
 }
 
-function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio }) {
+const MOSTRAR = 3; // filas por dia antes de "Ver las N"
+
+function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onAbrir }) {
+  const [expandidos, setExpandidos] = useState({});
   const grupos = useMemo(() => {
     if (!agrupar) return null;
     const m = {};
@@ -1759,23 +1808,30 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio }) {
 
   if (!agrupar)
     return (
-      <div className="space-y-2">
-        {visitas.map((v) => <Tarjeta key={v.id} v={v} esAdmin={esAdmin} verFecha onCambio={onCambio} />)}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        {visitas.map((v) => <FilaVisita key={v.id} v={v} esAdmin={esAdmin} verFecha onAbrir={() => onAbrir(v)} />)}
       </div>
     );
+
+  // Un solo dia (Hoy): todas las filas sin recorte
+  const unSoloDia = grupos.length === 1;
 
   return (
     <div className="space-y-4">
       {grupos.map(([fecha, vs]) => {
         const d = new Date(fecha + "T12:00:00");
         const t = sumar(vs);
+        const esHoy = fecha === hoy();
+        const nombreDia = esHoy ? "Hoy" : DOW[((d.getDay() + 6) % 7)];
+        const abierto = unSoloDia || expandidos[fecha];
+        const mostradas = abierto ? vs : vs.slice(0, MOSTRAR);
         return (
           <div key={fecha}>
             <div className="flex justify-between items-baseline mb-2 px-1">
               <div>
-                <span className="font-bold text-slate-900">{DOW[((d.getDay() + 6) % 7)]}</span>
+                <span className="font-bold text-slate-900">{nombreDia}</span>
                 <span className="text-sm text-slate-500 ml-2">
-                  {d.toLocaleDateString("es-PR", { day: "numeric", month: "short" })}
+                  {d.toLocaleDateString("es-PR", { weekday: esHoy ? "short" : undefined, day: "numeric", month: "short" })}
                 </span>
               </div>
               <div className="text-sm text-right">
@@ -1801,9 +1857,17 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio }) {
                 No se registró ninguna visita
               </div>
             ) : (
-              <div className="space-y-2">
-                {vs.map((v) => <Tarjeta key={v.id} v={v} esAdmin={esAdmin} onCambio={onCambio} />)}
-              </div>
+              <>
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                  {mostradas.map((v) => <FilaVisita key={v.id} v={v} esAdmin={esAdmin} onAbrir={() => onAbrir(v)} />)}
+                </div>
+                {!unSoloDia && vs.length > MOSTRAR && (
+                  <button onClick={() => setExpandidos((e) => ({ ...e, [fecha]: !e[fecha] }))}
+                    className="w-full py-2 text-xs font-medium text-slate-500">
+                    {abierto ? `Ver menos ▴` : `Ver las ${vs.length} ${esHoy ? "de hoy" : "del " + nombreDia.toLowerCase()} ▾`}
+                  </button>
+                )}
+              </>
             )}
           </div>
         );
@@ -2366,6 +2430,8 @@ export default function App() {
   const [hasta, setHasta] = useState(rango("semana")[1]);
   const [quien, setQuien] = useState("todos");
   const [soloPendientes, setSoloPendientes] = useState(false);
+  const [detalle, setDetalle] = useState(null);      // visita abierta en pantalla de detalle
+  const scrollLista = useRef(0);
   const [pendientes, setPendientes] = useState(0);
   const [vendedores, setVendedores] = useState([]);
   const [enVisita, setEnVisita] = useState(false);
@@ -2493,7 +2559,15 @@ export default function App() {
             onGuardado={() => { cargarVisitas(); setTick((t) => t + 1); }} />
         )}
 
-        {(tab === "visitas" || tab === "stats") && (
+        {tab === "visitas" && detalle && (() => {
+          const v = visitas.find((x) => x.id === detalle);
+          if (!v) { setDetalle(null); return null; }
+          const titulo = { hoy: "Visitas de hoy", semana: "Visitas de la semana", mes: "Visitas del mes" }[preset] || "Visitas";
+          return <DetalleVisita v={v} esAdmin={esAdmin} tituloVolver={titulo} onCambio={cargarVisitas}
+            onVolver={() => { setDetalle(null); setTimeout(() => window.scrollTo(0, scrollLista.current), 0); }} />;
+        })()}
+
+        {((tab === "visitas" && !detalle) || tab === "stats") && (
           <>
             <Filtros preset={preset} setPreset={setPreset} desde={desde} hasta={hasta}
               setDesde={setDesde} setHasta={setHasta} />
@@ -2517,7 +2591,8 @@ export default function App() {
             )}
             {tab === "visitas"
               ? <ListaVisitas visitas={visitas} esAdmin={esAdmin} desde={desde} hasta={hasta}
-                  agrupar={preset !== "mes"} onCambio={cargarVisitas} />
+                  agrupar={preset !== "mes"}
+                  onAbrir={(v) => { scrollLista.current = window.scrollY; setDetalle(v.id); window.scrollTo(0, 0); }} />
               : <Stats visitas={visitas} desde={desde} hasta={hasta}
                   vendedorId={esAdmin ? (quien !== "todos" ? quien : null) : user.id}
                   verVendedores={esAdmin && quien === "todos"}
@@ -2542,7 +2617,7 @@ export default function App() {
           <div className={`max-w-2xl mx-auto grid ${tabs.length === 5 ? "grid-cols-5" : "grid-cols-4"}`}>
             {tabs.map(([k, l]) => (
               <button key={k}
-                onClick={() => k === "mas" ? setMasAbierto(true) : setTab(k)}
+                onClick={() => { if (k === "mas") setMasAbierto(true); else { setDetalle(null); setTab(k); } }}
                 className={`h-16 flex flex-col items-center justify-center gap-1 text-xs ${
                   tabActiva(k) ? "text-slate-900 font-bold" : "text-slate-500 font-semibold"}`}>
                 <IconTab k={k} />
