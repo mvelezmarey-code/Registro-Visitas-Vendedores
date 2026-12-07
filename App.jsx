@@ -32,7 +32,7 @@ const borrar = (k) => { try { localStorage.removeItem(k); } catch {} };
    Este boton borra el service worker y las caches del navegador y vuelve a
    cargar el app con un parametro nuevo en la URL para forzar la version fresca.
    La sesion NO se pierde (vive en localStorage y no se toca). */
-const APP_VERSION = "v3.17";
+const APP_VERSION = "v3.18";
 const K_TAB_VOLVER = "rv.tab_volver";
 let TAB_ACTUAL = null; // la pantalla principal lo mantiene al dia
 async function actualizarApp() {
@@ -129,17 +129,6 @@ const sumar = (vs) => ({
 
 const money = (n) => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const hoy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Puerto_Rico" });
-
-// "hace 14 min", "hace 2 h"; pasado un dia devuelve la hora
-function haceCuanto(ts) {
-  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  if (m < 1) return "ahora mismo";
-  if (m < 60) return `hace ${m} min`;
-  if (m < 24 * 60) return `hace ${Math.floor(m / 60)} h`;
-  return new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Puerto_Rico" });
-}
-const horaCorta = (ts) =>
-  new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Puerto_Rico" }).toLowerCase();
 
 function rango(preset) {
   const t = new Date(hoy() + "T12:00:00");
@@ -1142,32 +1131,27 @@ function NuevaVisita({ user, clientes, pueblos, onGuardado, onActiva, tick }) {
 }
 
 /* --------------------------------------------------- FILTROS */
-function Filtros({ preset, setPreset, desde, hasta, setDesde, setHasta, oscuro }) {
+function Filtros({ preset, setPreset, desde, hasta, setDesde, setHasta }) {
   function aplicar(p) {
     setPreset(p);
     if (p !== "custom") { const [d, h] = rango(p); setDesde(d); setHasta(h); }
   }
-  // Control segmentado. En el header va "oscuro" (sobre azul marino);
-  // en cualquier otro sitio, claro.
   return (
-    <div className={oscuro ? "" : "mb-4"}>
-      <div className={`rounded-xl p-[3px] flex ${oscuro ? "bg-white/10" : "bg-white border border-slate-200"}`}>
+    <div className="bg-white rounded-xl border border-slate-200 p-3 mb-4">
+      <div className="flex gap-2 flex-wrap">
         {[["hoy", "Hoy"], ["semana", "Semana"], ["mes", "Mes"], ["custom", "Rango"]].map(([k, l]) => (
           <button key={k} onClick={() => aplicar(k)}
-            className={`flex-1 py-2 rounded-lg text-[13px] font-semibold transition-colors duration-150 press ${
-              preset === k
-                ? (oscuro ? "bg-white text-slate-900" : "bg-slate-900 text-white")
-                : (oscuro ? "text-slate-400" : "text-slate-600")}`}>
+            className={`px-4 py-2 rounded-lg text-sm font-semibold ${preset === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}>
             {l}
           </button>
         ))}
       </div>
       {preset === "custom" && (
-        <div className="flex gap-2 mt-3 anim-in">
+        <div className="flex gap-2 mt-3">
           <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm ${oscuro ? "bg-white/10 text-white border border-white/10" : "border border-slate-300 bg-white"}`} />
+            className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm ${oscuro ? "bg-white/10 text-white border border-white/10" : "border border-slate-300 bg-white"}`} />
+            className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
         </div>
       )}
     </div>
@@ -1179,25 +1163,19 @@ function Barra({ partes }) {
   const vivas = partes.filter(([n]) => n > 0);
   if (!vivas.length) return null;
   return (
-    <div className="flex h-2.5 rounded-md overflow-hidden gap-0.5 my-3 bg-slate-100">
+    <div className="flex h-3 rounded-md overflow-hidden gap-0.5 my-3 bg-slate-100">
       {vivas.map(([n, color], i) => <span key={i} style={{ flex: n, background: color }} />)}
     </div>
   );
 }
 
 // Tarjeta de una seccion del resumen: titulo + una oracion que explica que es
-function Seccion({ titulo, explica, resumen, abre, children }) {
-  const [on, setOn] = useState(!!abre);
+function Seccion({ titulo, explica, children }) {
   return (
-    <div className="bg-white rounded-2xl px-4 py-3.5">
-      <button onClick={() => setOn((o) => !o)} className="w-full text-left flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-[14px] font-bold text-slate-900 leading-tight">{titulo}</h3>
-          <p className="text-xs text-slate-400 mt-0.5 leading-snug">{on ? explica : (resumen || explica)}</p>
-        </div>
-        <span className="text-slate-300 text-[11px] mt-1 shrink-0">{on ? "\u25B4" : "\u25BE"}</span>
-      </button>
-      {on && <div className="anim-in">{children}</div>}
+    <div className="bg-white rounded-2xl border border-slate-200 p-4">
+      <h3 className="text-lg font-bold text-slate-900 leading-tight">{titulo}</h3>
+      <p className="text-sm text-slate-500 mt-0.5">{explica}</p>
+      {children}
     </div>
   );
 }
@@ -1206,8 +1184,8 @@ function Seccion({ titulo, explica, resumen, abre, children }) {
 function FilaStat({ color, titulo, sub, num, numSub, lista, monto, abierta, onToggle }) {
   return (
     <div className="border-t border-slate-100 first:border-0">
-      <button onClick={onToggle} className="w-full flex items-center gap-3 py-2.5 text-left text-sm">
-        {color && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />}
+      <button onClick={onToggle} className="w-full flex items-center gap-3 py-3 text-left">
+        {color && <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: color }} />}
         <span className="flex-1 min-w-0">
           <span className="block font-medium text-slate-900">{titulo}</span>
           {sub && <span className="block text-xs text-slate-500">{sub}</span>}
@@ -1344,27 +1322,39 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
   }, [visitas]);
 
   const nVis = s.vis.length, nOrd = s.ordDes.length, nNo = s.noComp.length;
+  const Kpi = ({ v, l, antes }) => (
+    <div className="rounded-xl p-3 min-w-0 bg-white/85">
+      <div className="text-xl font-bold truncate tabular-nums" style={{ fontFamily: "var(--font-display)" }}>{v}</div>
+      <div className="text-xs" style={{ color: "#2C4F72" }}>{l}</div>
+      {prev && <div className="text-[11px] mt-0.5" style={{ color: "#2C4F72" }}>{antes} el período anterior</div>}
+    </div>
+  );
+  const Mini = ({ l, v, sub }) => (
+    <div className="bg-white rounded-xl border border-slate-200 p-3">
+      <div className="text-lg font-bold text-slate-900">{v}</div>
+      <div className="text-xs text-slate-500">{l}</div>
+      {sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}
+    </div>
+  );
   const vacio = (t) => <p className="text-sm text-slate-500 mt-3">{t}</p>;
 
   return (
     <div className="space-y-3">
-      {/* Una cifra grande; lo demas, debajo */}
-      <div className="px-1 pt-2 pb-1 anim-in">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Visitas en el período</div>
-        <div className="text-[40px] font-extrabold tracking-tight leading-none mt-1 tabular-nums text-slate-900">{nVis}</div>
-        <div className="text-[13px] text-slate-500 mt-2 leading-snug">
-          {prev && <><b className={nVis >= prev.visitas ? "text-emerald-700" : "text-amber-700"}>{nVis >= prev.visitas ? "+" : ""}{nVis - prev.visitas}</b> vs el período anterior · </>}
-          <b className="text-slate-900">{dolares(s.ordenado)}</b> en {s.conOrden.length + s.ven.filter((v) => v.hubo_orden).length} órdenes
-          {s.cobrado > 0 && <> · <b className="text-slate-900">{dolares(s.cobrado)}</b> cobrado</>}
+      <div className="rounded-2xl p-4" style={{ background: "#CFE5F8", color: "#0B2A4A" }}>
+        <div className="text-xl font-bold leading-tight">Resumen de ventas en la calle</div>
+        <div className="text-sm mt-1" style={{ color: "#2C4F72" }}>
+          Cada número se compara con el período anterior del mismo largo.
         </div>
-        <div className="text-xs text-slate-400 mt-1.5">
-          {s.clientes} clientes · {s.pueblos} pueblos · {Math.floor(s.tiempo / 60)} min por visita · {s.revisadas}/{visitas.length} revisadas
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <Kpi v={nVis} l="Visitas" antes={prev?.visitas} />
+          <Kpi v={s.clientes} l="Clientes distintos" antes={prev?.clientes} />
+          <Kpi v={dolares(s.ordenado)} l="Ordenado" antes={dolares(prev?.ordenado)} />
+          <Kpi v={dolares(s.cobrado)} l="Cobrado" antes={dolares(prev?.cobrado)} />
         </div>
       </div>
 
-      <Seccion titulo="Lo importante" explica="Las tres cosas que hay que saber si no miras nada más."
-        resumen={nVis ? `${nVis - s.soloVisita.length} de ${nVis} terminaron en orden o cobro` : "Sin visitas en este período"}>
-        <ul className="mt-2 divide-y divide-slate-100 text-slate-900 text-sm font-medium">
+      <Seccion titulo="Lo importante" explica="Las tres cosas que hay que saber si no miras nada más.">
+        <ul className="mt-2 divide-y divide-slate-100 text-slate-900 font-medium">
           <li className="py-2">{nVis
             ? `De ${nVis} visitas, ${nVis - s.soloVisita.length} terminaron en orden o cobro y ${s.soloVisita.length} fueron solo visita.`
             : "No hubo visitas en este período."}</li>
@@ -1378,22 +1368,21 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="Despacho desde la camioneta"
-        resumen={nOrd ? `${nNo} de ${nOrd} órdenes no salieron completas (${pct(nNo, nOrd)})` : "Sin órdenes con este dato"}
         explica="De las órdenes que se hicieron en una visita, cuántas pudo dejar el vendedor completas y cuántas tuvieron que salir de Marey. No cuenta las ventas por teléfono.">
         {!nOrd ? vacio("No hay órdenes con este dato en el período.") : (
           <>
             <div className="mt-3 text-3xl font-bold text-slate-900 leading-tight tabular-nums">
               {nNo} de {nOrd} <span className="text-sm font-medium text-slate-500">órdenes no se despacharon completas ({pct(nNo, nOrd)})</span>
             </div>
-            <Barra partes={[[s.completas.length, "#0E1116"], [s.parcial.length, "#9AA1AB"], [s.nada.length, "#F59E0B"]]} />
+            <Barra partes={[[s.completas.length, "#16a34a"], [s.parcial.length, "#b4520f"], [s.nada.length, "#d97706"]]} />
             <div>
-              <FilaStat color="#0E1116" titulo="Despachada completa" sub="Todo salió de la camioneta"
+              <FilaStat color="#16a34a" titulo="Despachada completa" sub="Todo salió de la camioneta"
                 num={s.completas.length} numSub={dolares(s.suma(s.completas, entregado))}
                 lista={s.completas} monto={(v) => dolares(entregado(v))} abierta={ab.d1} onToggle={() => tog("d1")} />
-              <FilaStat color="#9AA1AB" titulo="Despachó una parte" sub="El resto fue pedido a Marey"
+              <FilaStat color="#b4520f" titulo="Despachó una parte" sub="El resto fue pedido a Marey"
                 num={s.parcial.length} numSub={`${dolares(s.suma(s.parcial, pedido))} a Marey`}
                 lista={s.parcial} monto={(v) => dolares(pedido(v))} abierta={ab.d2} onToggle={() => tog("d2")} />
-              <FilaStat color="#F59E0B" titulo="No despachó nada" sub="Toda la orden fue pedido a Marey"
+              <FilaStat color="#d97706" titulo="No despachó nada" sub="Toda la orden fue pedido a Marey"
                 num={s.nada.length} numSub={`${dolares(s.suma(s.nada, pedido))} a Marey`}
                 lista={s.nada} monto={(v) => dolares(pedido(v))} abierta={ab.d3} onToggle={() => tog("d3")} />
             </div>
@@ -1407,16 +1396,15 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="Por qué no se despachó"
-        resumen={nNo ? `${s.sinMerc.length} sin mercancía · ${s.grande.length} orden grande` : "Sin pedidos a Marey"}
         explica={'La razón que puso el vendedor cada vez que una orden tuvo que salir de Marey. Si sube "no tenía la mercancía", hay que revisar el restock de las camionetas.'}>
         {!nNo ? vacio("No hubo pedidos a Marey en este período.") : (
           <>
-            <Barra partes={[[s.sinMerc.length, "#F59E0B"], [s.grande.length, "#DDDBD4"]]} />
+            <Barra partes={[[s.sinMerc.length, "#d97706"], [s.grande.length, "#cbd5e1"]]} />
             <div>
-              <FilaStat color="#F59E0B" titulo={MOTIVOS.sin_mercancia} sub={`${pct(s.sinMerc.length, nNo)} de los pedidos`}
+              <FilaStat color="#d97706" titulo={MOTIVOS.sin_mercancia} sub={`${pct(s.sinMerc.length, nNo)} de los pedidos`}
                 num={s.sinMerc.length} numSub={dolares(s.suma(s.sinMerc, pedido))}
                 lista={s.sinMerc} monto={(v) => dolares(pedido(v))} abierta={ab.m1} onToggle={() => tog("m1")} />
-              <FilaStat color="#DDDBD4" titulo={MOTIVOS.orden_grande} sub={`${pct(s.grande.length, nNo)} de los pedidos`}
+              <FilaStat color="#cbd5e1" titulo={MOTIVOS.orden_grande} sub={`${pct(s.grande.length, nNo)} de los pedidos`}
                 num={s.grande.length} numSub={dolares(s.suma(s.grande, pedido))}
                 lista={s.grande} monto={(v) => dolares(pedido(v))} abierta={ab.m2} onToggle={() => tog("m2")} />
             </div>
@@ -1425,19 +1413,18 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="En qué terminaron las visitas"
-        resumen={nVis ? `${pct(s.conOrden.length, nVis)} con orden · ${pct(s.soloCobro.length, nVis)} solo cobro · ${pct(s.soloVisita.length, nVis)} solo visita` : "Sin visitas"}
         explica="De cada visita, si salió con una orden, con un cobro, o si fue solo pasar por el negocio.">
         {!nVis ? vacio("No hubo visitas en este período.") : (
           <>
-            <Barra partes={[[s.conOrden.length, "#0E1116"], [s.soloCobro.length, "#9AA1AB"], [s.soloVisita.length, "#DDDBD4"]]} />
+            <Barra partes={[[s.conOrden.length, "#7c3aed"], [s.soloCobro.length, "#2563eb"], [s.soloVisita.length, "#cbd5e1"]]} />
             <div>
-              <FilaStat color="#0E1116" titulo="Con orden" sub={`${pct(s.conOrden.length, nVis)} de las visitas`}
+              <FilaStat color="#7c3aed" titulo="Con orden" sub={`${pct(s.conOrden.length, nVis)} de las visitas`}
                 num={s.conOrden.length} numSub={dolares(s.suma(s.conOrden, (v) => Number(v.orden_monto || 0)))}
                 lista={s.conOrden} monto={(v) => dolares(v.orden_monto)} abierta={ab.r1} onToggle={() => tog("r1")} />
-              <FilaStat color="#9AA1AB" titulo="Solo cobro" sub={`${pct(s.soloCobro.length, nVis)} de las visitas`}
+              <FilaStat color="#2563eb" titulo="Solo cobro" sub={`${pct(s.soloCobro.length, nVis)} de las visitas`}
                 num={s.soloCobro.length} numSub={dolares(s.suma(s.soloCobro, (v) => Number(v.cobro_monto || 0)))}
                 lista={s.soloCobro} monto={(v) => dolares(v.cobro_monto)} abierta={ab.r2} onToggle={() => tog("r2")} />
-              <FilaStat color="#DDDBD4" titulo="Solo visita" sub={`${pct(s.soloVisita.length, nVis)} de las visitas, sin orden ni cobro`}
+              <FilaStat color="#cbd5e1" titulo="Solo visita" sub={`${pct(s.soloVisita.length, nVis)} de las visitas, sin orden ni cobro`}
                 num={s.soloVisita.length} lista={s.soloVisita} monto={() => ""} abierta={ab.r3} onToggle={() => tog("r3")} />
             </div>
           </>
@@ -1445,26 +1432,31 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       {verVendedores && porVendedor.length > 0 && (
-        <Seccion titulo="Por vendedor" abre
-          explica="Visitas de cada uno. Toca un vendedor para ver todo el resumen solo de él.">
-          <div className="mt-2">
-            {porVendedor.map((x) => {
-              const max = Math.max(...porVendedor.map((y) => y.visitas), 1);
-              return (
-                <button key={x.id} onClick={() => onVendedor(x.id)} className="w-full flex items-center gap-3 py-2 text-left press">
-                  <span className="w-[76px] text-[13px] font-semibold text-slate-900 truncate">{x.nombre?.split(" ")[0]}</span>
-                  <span className="flex-1 h-2.5 rounded-md bg-slate-100 overflow-hidden"><span className="block h-full bg-slate-900 rounded-md" style={{ width: `${(x.visitas / max) * 100}%` }} /></span>
-                  <span className="w-8 text-right text-[13px] font-bold tabular-nums">{x.visitas}</span>
-                  <span className="w-[62px] text-right text-xs text-slate-500 tabular-nums">{dolares(x.ordenado)}</span>
-                </button>
-              );
-            })}
-          </div>
+        <Seccion titulo="Por vendedor"
+          explica="Los mismos números, uno al lado del otro. Toca un vendedor para ver todo el resumen solo de él.">
+          {porVendedor.map((x) => (
+            <button key={x.id} onClick={() => onVendedor(x.id)}
+              className="block w-full text-left border border-slate-200 rounded-xl p-3 mt-3">
+              <div className="flex justify-between items-baseline gap-2">
+                <span className="font-bold text-slate-900">{x.nombre}</span>
+                <span className="text-xs font-semibold text-accent">Ver solo {x.nombre?.split(" ")[0]}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 mt-2">
+                {[[x.visitas, "visitas"], [pct(x.conResultado, x.visitas), "visitas con orden o cobro"],
+                  [dolares(x.ordenado), "ordenado"], [dolares(x.cobrado), "cobrado"],
+                  [`${x.noComp} de ${x.ordenes}`, "órdenes sin despachar completas"], [x.ventas, "ventas sin visita"]].map(([v, l]) => (
+                  <div key={l} className="bg-slate-50 rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="font-bold text-slate-900 truncate tabular-nums">{v}</div>
+                    <div className="text-[11px] text-slate-500 leading-tight">{l}</div>
+                  </div>
+                ))}
+              </div>
+            </button>
+          ))}
         </Seccion>
       )}
 
       <Seccion titulo="Ventas sin visita"
-        resumen={s.ven.length ? `${s.ven.length} · ${dolares(s.suma(s.ven, (v) => Number(v.orden_monto || 0) + Number(v.cobro_monto || 0)))}` : "Ninguna en este período"}
         explica="Órdenes y cobros que entraron por teléfono, WhatsApp o email, sin que el vendedor fuera al negocio.">
         {!s.ven.length ? vacio("No hubo ventas sin visita en este período.") : (
           <div className="mt-1">
@@ -1479,7 +1471,7 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
         )}
       </Seccion>
 
-      <Seccion titulo="Otras actividades" resumen={acts.length ? `${acts.length} registradas` : "Ninguna en este período"} explica="Las veces que el vendedor registró algo que no fue visitar ni vender.">
+      <Seccion titulo="Otras actividades" explica="Las veces que el vendedor registró algo que no fue visitar ni vender.">
         {!acts.length ? vacio("No se registró ninguna en este período.") : (
           <div className="mt-2 divide-y divide-slate-100">
             {Object.entries(TIPOS_ACT).map(([k, l]) => (
@@ -1492,9 +1484,16 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
         )}
       </Seccion>
 
+      <div className="grid grid-cols-3 gap-2">
+        <Mini l="Pueblos" v={s.pueblos} />
+        <Mini l="Tiempo prom." v={`${Math.floor(s.tiempo / 60)}m ${s.tiempo % 60}s`} sub="por visita" />
+        <Mini l="Revisadas" v={`${s.revisadas}/${visitas.length}`}
+          sub={s.revisadas === visitas.length ? "al día" : `${visitas.length - s.revisadas} pendientes`} />
+      </div>
+
       {porDia.length > 0 && (
-        <Seccion titulo="Por día de la semana" resumen="Toca un día para ver sus visitas" explica="Cuánto se visita cada día de la semana en este período.">
-        <div className="-mx-4 mt-2 border-t border-slate-100">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 font-semibold text-slate-900">Por día de la semana</div>
           {porDia.map(([d, x]) => (
             <div key={d} className="border-b border-slate-100 last:border-0">
               <button onClick={() => setAbierto(abierto === d ? null : d)}
@@ -1541,8 +1540,16 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
                                   {[v.estado_cuenta_ok, v.creditos_ok, v.gondola_ok].filter(Boolean).length}/3
                                 </span>
                               : <span className="text-xs text-accent font-semibold">{CANALES[v.canal] || v.canal}</span>}
-                            {v.hubo_orden && <span className="text-xs font-bold text-slate-900 tabular-nums">{dolares(v.orden_monto)}</span>}
-                            {v.hubo_cobro && <span className="text-xs font-semibold text-slate-500 tabular-nums">cobró {dolares(v.cobro_monto)}</span>}
+                            {v.hubo_orden && (
+                              <span className="bg-violet-100 text-violet-800 text-xs font-bold px-2 py-0.5 rounded">
+                                {money(v.orden_monto)}
+                              </span>
+                            )}
+                            {v.hubo_cobro && (
+                              <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-0.5 rounded">
+                                {money(v.cobro_monto)}
+                              </span>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1553,275 +1560,183 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
             </div>
           ))}
         </div>
-        </Seccion>
       )}
     </div>
   );
 }
 
 /* ------------------------------------------------- LISTA VISITAS */
-/* Movimiento de toda la app. Reglas: corto (150-260 ms), solo opacidad y
-   desplazamiento, sin rebote. Si el telefono tiene "reducir movimiento",
-   todo es instantaneo. */
-const MOTION_CSS = `
-@keyframes rv-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes rv-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes rv-sheet { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes rv-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-.anim-in { animation: rv-in 220ms cubic-bezier(.2,.7,.2,1) both; }
-.anim-fade { animation: rv-fade 160ms ease-out both; }
-.anim-sheet { animation: rv-sheet 260ms cubic-bezier(.2,.7,.2,1) both; }
-.press { transition: transform 80ms ease-out, opacity 80ms ease-out; }
-.press:active { transform: scale(.98); }
-.skel { background: linear-gradient(90deg, #EEEDE8 25%, #F6F5F1 50%, #EEEDE8 75%); background-size: 200% 100%; animation: rv-shimmer 1.4s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .anim-in, .anim-fade, .anim-sheet, .skel { animation: none !important; }
-  .press { transition: none !important; }
-}`;
-
-function IconMini({ k, className = "w-3.5 h-3.5" }) {
-  const p = { className, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-    strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" };
-  if (k === "foto") return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="m21 15-5-4-8 8" /></svg>;
-  if (k === "check") return <svg {...p}><path d="m5 12 5 5L20 7" /></svg>;
-  if (k === "buscar") return <svg {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
-  if (k === "chevron") return <svg {...p}><path d="m6 9 6 6 6-6" /></svg>;
-  if (k === "refresh") return <svg {...p}><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 3v6h-6" /></svg>;
-  if (k === "salir") return <svg {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></svg>;
-  return null;
-}
-
-// Puntos de los 4 checks (cuenta, creditos, gondola, orden): negro = si, gris = no
-function Puntos({ v }) {
-  const ok = [v.estado_cuenta_ok, v.creditos_ok, v.gondola_ok, v.hubo_orden];
-  const n = ok.filter(Boolean).length;
-  return (
-    <span className="inline-flex items-center gap-[3px]" title="Cuenta · Créditos · Góndola · Orden">
-      {ok.map((o, i) => <b key={i} className={`w-[7px] h-[7px] rounded-full ${o ? "bg-slate-900" : "bg-slate-200"}`} />)}
-      <small className="text-[11px] text-slate-400 ml-1">{n} de 4</small>
-    </span>
-  );
-}
-
-function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima, abierta, onToggle }) {
+function Revision({ v, esAdmin, onCambio }) {
   const [busy, setBusy] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [errorEliminar, setErrorEliminar] = useState("");
-  // Las fotos no cargan en la tarjeta: se abren en un visor al tocar "N fotos".
-  const [visor, setVisor] = useState(false);
 
   async function marcar(valor) {
     setBusy(true);
     const { error } = await supabase.rpc("marcar_revisada", { p_visita: v.id, p_valor: valor });
     setBusy(false);
-    setMenu(false);
     if (!error) onCambio();
   }
 
+  if (v.revisada) {
+    return (
+      <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+        <span className="text-xs text-emerald-700 font-medium inline-flex items-center gap-1">
+          <IconCheck className="w-3 h-3" /> Revisada por {v.revisada_nombre}
+        </span>
+        {esAdmin && (
+          <button onClick={() => marcar(false)} disabled={busy}
+            className="text-xs text-slate-400 underline">deshacer</button>
+        )}
+      </div>
+    );
+  }
+
+  if (!esAdmin) return null;
+
+  return (
+    <div className="mt-3 pt-3 border-t border-slate-100">
+      <button onClick={() => marcar(true)} disabled={busy}
+        className="w-full border border-slate-300 rounded-lg py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
+        {busy ? "Guardando..." : "Marcar como revisada"}
+      </button>
+    </div>
+  );
+}
+
+function Tarjeta({ v, esAdmin, verFecha, onCambio }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState("");
+  // Visor de fotos dentro de la app: la foto abre en grande aqui mismo,
+  // sin abrir la URL firmada (con su token) en el navegador.
+  const [fotoAbierta, setFotoAbierta] = useState(null);
+
   async function eliminarVisita() {
-    setBusy(true);
+    setEliminando(true);
     setErrorEliminar("");
     const { error } = await supabase.from("visitas").delete().eq("id", v.id);
-    setBusy(false);
-    if (error) { setErrorEliminar("No se pudo eliminar: " + error.message); return; }
+    setEliminando(false);
+    if (error) {
+      setErrorEliminar("No se pudo eliminar: " + error.message);
+      return;
+    }
     onCambio();
   }
 
-  const nFotos = v.fotos?.length || 0;
-  const soloPedido = v.hubo_orden && entregado(v) === 0 && pedido(v) > 0;
-  const pendiente = esVisita(v) && !v.revisada;
-
   return (
-    <div className={`bg-white rounded-2xl px-4 pt-3.5 pb-3 grid gap-x-2.5 ${esAdmin ? "grid-cols-[14px_1fr_auto_14px]" : "grid-cols-[1fr_auto_14px]"} ${
-      abierta ? "ring-[1.5px] ring-slate-900" : ""}`} onClick={onToggle} role="button">
-
-      {ultima && (
-        <div className="col-span-full flex justify-between items-center mb-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-900">Última registrada</span>
-          <span className="text-xs text-slate-400">{haceCuanto(v.created_at)}</span>
-        </div>
-      )}
-
-      {esAdmin && (
-        <div className="pt-[5px]">
-          <i className={`block w-[9px] h-[9px] rounded-full ${pendiente ? "bg-amber-500" : "bg-slate-300"}`} />
-        </div>
-      )}
-
-      <div className="min-w-0">
-        <div className="font-bold text-[15.5px] leading-tight tracking-tight text-slate-900">{v.cliente}</div>
-        <div className="text-xs text-slate-500 mt-1 leading-snug">
-          {verFecha && `${v.fecha} · `}
-          {v.created_at && `${horaCorta(v.created_at)} · `}
-          {v.pueblo}
-          {esAdmin && ` · ${v.vendedor}`}
-          {esVisita(v)
-            ? (abierta && v.segundos != null && ` · ${Math.floor(v.segundos / 60)} min`)
-            : ` · por ${(CANALES[v.canal] || v.canal).toLowerCase()}`}
-        </div>
-      </div>
-
-      <div className="text-right">
-        {v.hubo_orden ? (
-          <>
-            <div className={`text-[17px] font-extrabold tracking-tight leading-tight tabular-nums ${soloPedido ? "text-amber-700" : "text-slate-900"}`}>
-              {dolares(v.orden_monto)}
-            </div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mt-0.5">
-              {soloPedido ? "Pedido" : "Orden"}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="text-[17px] font-medium text-slate-300 leading-tight">—</div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mt-0.5">Sin orden</div>
-          </>
-        )}
-      </div>
-
-      <div className="self-center text-slate-300 text-[11px] pl-1">{abierta ? "\u25B4" : "\u25BE"}</div>
-
-      {abierta && <div className="col-span-full anim-in" onClick={(e) => e.stopPropagation()}>
-      {/* resultado: desglose, cobro, checks, fotos, revision (vendedor) */}
-      <div className={`${esAdmin ? "pl-[24px]" : ""} mt-2.5 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1`}>
-        {conDesglose(v) && entregado(v) > 0 && <span className="text-emerald-700 font-semibold">{dolares(entregado(v))} de la camioneta</span>}
-        {conDesglose(v) && pedido(v) > 0 && <span className="text-amber-700 font-semibold">{dolares(pedido(v))} pedido a Marey</span>}
-        {conDesglose(v) && pedido(v) > 0 && v.pedido_motivo && <span className="text-slate-400">{(MOTIVOS[v.pedido_motivo] || "").toLowerCase()}</span>}
-        {v.hubo_cobro && <span className="text-slate-700 font-semibold">cobró {dolares(v.cobro_monto)}</span>}
-        {esVisita(v) && <Puntos v={v} />}
-        {nFotos > 0 && (
-          <button onClick={() => setVisor(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-md px-2 py-1 press">
-            <IconMini k="foto" />{nFotos}
-          </button>
-        )}
-        {!esAdmin && esVisita(v) && (
-          v.revisada
-            ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><IconMini k="check" />Revisada</span>
-            : <span className="text-xs font-semibold text-slate-400">Pendiente de revisión</span>
-        )}
-      </div>
-
-      {v.pueblo_corregido && (
-        <div className={`${esAdmin ? "pl-[24px]" : ""} mt-1.5 text-xs text-amber-700`}>
-          Pueblo corregido · en el sistema está en {v.pueblo_registrado}
-        </div>
-      )}
-
-      {v.notas && (
-        <div className={`${esAdmin ? "pl-[24px]" : ""} mt-1.5 text-[12.5px] text-slate-500 italic leading-snug`}>{v.notas}</div>
-      )}
-
-      {esAdmin && esVisita(v) && (
-        <div className="mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center">
-          {v.revisada ? (
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-emerald-700 anim-fade">
-              <IconMini k="check" />Revisada por {v.revisada_nombre}
+    <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <div className="flex justify-between gap-3">
+        <div className="min-w-0">
+          <div className="font-semibold text-slate-900">{v.cliente}</div>
+          <div className="text-sm text-slate-500">
+            {verFecha && `${v.fecha} · `}{v.pueblo}{esAdmin && ` · ${v.vendedor}`}
+            {v.segundos != null && ` · ${Math.floor(v.segundos / 60)}m ${v.segundos % 60}s`}
+          </div>
+          {!esVisita(v) && (
+            <span className="inline-block mt-1 bg-accent-soft text-accent text-xs font-bold px-2 py-0.5 rounded-full">
+              Venta por {(CANALES[v.canal] || v.canal).toLowerCase()}, sin visita
             </span>
-          ) : (
-            <button onClick={() => marcar(true)} disabled={busy}
-              className="text-[13px] font-bold text-slate-900 bg-slate-100 rounded-[10px] px-3.5 py-2 press disabled:opacity-50">
-              {busy ? "Guardando…" : "Marcar revisada"}
-            </button>
           )}
-          <div className="relative">
-            <button onClick={() => { setMenu((m) => !m); setConfirmando(false); }} aria-label="Más opciones"
-              className="w-10 h-9 grid place-items-center text-slate-300 text-lg tracking-widest press">···</button>
-            {menu && (
-              <div className="absolute right-0 bottom-full mb-1 w-56 bg-white rounded-xl shadow-lg border border-slate-200 p-1 z-20 anim-in">
-                {v.revisada && (
-                  <button onClick={() => marcar(false)} disabled={busy}
-                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50">Deshacer revisión</button>
-                )}
-                {!confirmando ? (
-                  <button onClick={() => setConfirmando(true)}
-                    className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50">Eliminar visita</button>
-                ) : (
-                  <div className="px-3 py-2.5 anim-fade">
-                    <div className="text-xs text-red-700 mb-2">¿Eliminar? No se puede deshacer.</div>
-                    <div className="flex gap-2">
-                      <button onClick={eliminarVisita} disabled={busy}
-                        className="flex-1 text-xs bg-red-600 text-white rounded-lg py-2 font-semibold disabled:opacity-50">
-                        {busy ? "Eliminando…" : "Sí, eliminar"}
-                      </button>
-                      <button onClick={() => { setConfirmando(false); setMenu(false); }}
-                        className="flex-1 text-xs text-slate-600 rounded-lg py-2 font-semibold bg-slate-100">Cancelar</button>
-                    </div>
-                    {errorEliminar && <p className="text-xs text-red-600 mt-2">{errorEliminar}</p>}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {conDesglose(v) && (
+            <div className="text-xs text-slate-600 mt-1">
+              {entregado(v) > 0 && <span className="text-emerald-700 font-semibold">{money(entregado(v))} entregado de la camioneta</span>}
+              {entregado(v) > 0 && pedido(v) > 0 && <span className="text-slate-300"> · </span>}
+              {pedido(v) > 0 && <span className="text-amber-700 font-semibold">{money(pedido(v))} pedido a Marey</span>}
+              {pedido(v) > 0 && v.pedido_motivo && <div className="text-slate-500">Motivo: {(MOTIVOS[v.pedido_motivo] || "").toLowerCase()}</div>}
+            </div>
+          )}
+        </div>
+        <div className="shrink-0 flex flex-col items-end gap-1">
+          {v.hubo_orden && (
+            <span className="bg-violet-100 text-violet-800 text-sm font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">
+              Orden {money(v.orden_monto)}
+            </span>
+          )}
+          {v.hubo_cobro && (
+            <span className="bg-blue-100 text-blue-800 text-sm font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">
+              Cobro {money(v.cobro_monto)}
+            </span>
+          )}
+        </div>
+      </div>
+      {esVisita(v) && <div className="flex gap-1.5 mt-3 flex-wrap">
+        {[["Cuenta", v.estado_cuenta_ok], ["Créditos", v.creditos_ok],
+          ["Góndola", v.gondola_ok], ["Orden", v.hubo_orden]].map(([l, ok]) => (
+          <span key={l} className={`text-xs px-2 py-1 rounded-md font-medium inline-flex items-center gap-1
+            ${ok ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-400"}`}>
+            {ok ? <IconCheck className="w-3 h-3" /> : <IconX className="w-3 h-3" />}
+            {l}
+          </span>
+        ))}
+      </div>}
+      {v.fotos?.length > 0 && (
+        <div className="flex gap-2 mt-3">
+          {v.fotos.map((src, i) => (
+            <button key={i} onClick={() => setFotoAbierta(src)} className="block">
+              <img src={src} alt={`Foto ${i + 1} de la visita`}
+                className="w-16 h-16 object-cover rounded-lg border border-slate-200" />
+            </button>
+          ))}
         </div>
       )}
-
-      </div>}
-
-      {visor && (
-        <div onClick={(e) => { e.stopPropagation(); setVisor(false); }}
-          className="fixed inset-0 z-50 bg-black/90 overflow-y-auto p-4 anim-fade">
-          <div className="max-w-md mx-auto space-y-3 py-10">
-            {v.fotos.map((src, i) => (
-              <img key={i} src={src} alt={`Foto ${i + 1} de la visita`}
-                className="w-full rounded-xl anim-in" style={{ animationDelay: `${i * 40}ms` }} />
-            ))}
-          </div>
-          <button onClick={() => setVisor(false)} aria-label="Cerrar"
-            className="fixed top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white text-2xl leading-none grid place-items-center">
+      {fotoAbierta && (
+        <div onClick={() => setFotoAbierta(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+          <img src={fotoAbierta} alt="Foto de la visita"
+            className="max-w-full max-h-full object-contain rounded-lg" />
+          <button onClick={() => setFotoAbierta(null)} aria-label="Cerrar"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white text-2xl leading-none grid place-items-center">
             &times;
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function Esqueleto() {
-  return (
-    <div className="space-y-2.5">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="bg-white rounded-2xl p-4 anim-in" style={{ animationDelay: `${i * 30}ms` }}>
-          <div className="flex justify-between gap-4">
-            <div className="flex-1"><div className="skel h-3.5 rounded w-3/5" /><div className="skel h-3 rounded w-4/5 mt-2.5" /></div>
-            <div className="skel h-5 rounded w-12" />
-          </div>
-          <div className="skel h-3 rounded w-2/5 mt-4" />
+      {v.pueblo_corregido && (
+        <div className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 inline-block">
+          Pueblo corregido — en el sistema está en {v.pueblo_registrado}
         </div>
-      ))}
+      )}
+      {v.notas && <div className="mt-3 pt-3 border-t border-slate-100 text-sm text-slate-600 italic">{v.notas}</div>}
+      <Revision v={v} esAdmin={esAdmin} onCambio={onCambio} />
+
+      {esAdmin && (
+        <div className="mt-3 pt-3 border-t border-slate-100">
+          {!confirmando ? (
+            <button
+              onClick={() => setConfirmando(true)}
+              className="text-xs text-red-600 underline"
+            >
+              Eliminar visita
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-red-700">
+                ¿Eliminar esta visita? No se puede deshacer.
+              </span>
+              <button
+                onClick={eliminarVisita}
+                disabled={eliminando}
+                className="text-xs bg-red-600 text-white rounded px-2 py-1 font-semibold disabled:opacity-50"
+              >
+                {eliminando ? "Eliminando..." : "Sí, eliminar"}
+              </button>
+              <button
+                onClick={() => setConfirmando(false)}
+                disabled={eliminando}
+                className="text-xs text-slate-500 underline"
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
+          {errorEliminar && (
+            <p className="text-xs text-red-600 mt-1">{errorEliminar}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function EncabezadoDia({ titulo, fecha, nota, vs }) {
-  const t = sumar(vs);
-  const nVis = vs.filter(esVisita).length, nTel = vs.length - nVis, nOrd = vs.filter((v) => v.hubo_orden).length;
-  return (
-    <div className="flex justify-between items-end px-1.5 mb-2.5">
-      <div>
-        <span className="font-bold text-[16px] text-slate-900">{titulo}</span>
-        {fecha && <span className="text-xs text-slate-400 ml-2 font-medium">{fecha}</span>}
-        {nota && <span className="block text-[11px] text-slate-400 mt-0.5">{nota}</span>}
-      </div>
-      <div className="text-right text-xs text-slate-500">
-        {vs.length === 0 ? <span className="text-slate-400">sin visitas</span> : (
-          <>
-            {t.ordenado > 0 && <div className="text-[14px] font-bold text-slate-900 tabular-nums">{dolares(t.ordenado)}</div>}
-            <div>{nVis} visitas{nTel > 0 && ` · ${nTel} por teléfono`}{nOrd > 0 && ` · ${nOrd} ${nOrd === 1 ? "orden" : "órdenes"}`}</div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, cargando }) {
-  // Una sola tarjeta abierta a la vez; la ultima registrada abre sola al entrar
-  const [abiertaId, setAbiertaId] = useState(null);
-  const [tocada, setTocada] = useState(false);
-  const abiertaReal = tocada ? abiertaId : (visitas[0]?.id ?? null);
-  const toggle = (id) => { setTocada(true); setAbiertaId(abiertaReal === id ? null : id); };
+function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio }) {
   const grupos = useMemo(() => {
     if (!agrupar) return null;
     const m = {};
@@ -1838,56 +1753,56 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, carga
     return Object.entries(m).sort((a, b) => b[0].localeCompare(a[0]));
   }, [visitas, desde, hasta, agrupar]);
 
-  if (cargando) return <Esqueleto />;
-
-  // La lista viene de mas reciente a mas vieja: la primera es la ultima registrada
-  const ultimaId = visitas[0]?.id;
-  const NOTA = "Más reciente arriba · toca una para abrirla";
-  let idx = 0; // para el escalonado de entrada (solo las primeras 6)
-  const delay = () => ({ animationDelay: `${Math.min(idx++, 6) * 30}ms` });
-
   if (!visitas.length && !agrupar)
-    return <div className="bg-white rounded-2xl p-8 text-center text-slate-400 anim-in">No hay visitas en este período.</div>;
+    return <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500">
+      No hay visitas en este período.</div>;
 
   if (!agrupar)
     return (
-      <div>
-        <EncabezadoDia titulo="Resultados" nota={NOTA} vs={visitas} />
-        <div className="space-y-2.5">
-          {visitas.map((v) => (
-            <div key={v.id} className="anim-in" style={delay()}>
-              <Tarjeta v={v} esAdmin={esAdmin} verFecha onCambio={onCambio} ultima={v.id === ultimaId}
-                abierta={abiertaReal === v.id} onToggle={() => toggle(v.id)} />
-            </div>
-          ))}
-        </div>
+      <div className="space-y-2">
+        {visitas.map((v) => <Tarjeta key={v.id} v={v} esAdmin={esAdmin} verFecha onCambio={onCambio} />)}
       </div>
     );
 
   return (
-    <div className="space-y-5">
-      {grupos.map(([fecha, vs], gi) => {
+    <div className="space-y-4">
+      {grupos.map(([fecha, vs]) => {
         const d = new Date(fecha + "T12:00:00");
-        const esHoy = fecha === hoy();
+        const t = sumar(vs);
         return (
           <div key={fecha}>
-            <EncabezadoDia
-              titulo={esHoy ? "Hoy" : DOW[((d.getDay() + 6) % 7)]}
-              fecha={d.toLocaleDateString("es-PR", { weekday: esHoy ? "short" : undefined, day: "numeric", month: "short" })}
-              nota={gi === 0 && vs.length > 1 ? NOTA : null}
-              vs={vs} />
+            <div className="flex justify-between items-baseline mb-2 px-1">
+              <div>
+                <span className="font-bold text-slate-900">{DOW[((d.getDay() + 6) % 7)]}</span>
+                <span className="text-sm text-slate-500 ml-2">
+                  {d.toLocaleDateString("es-PR", { day: "numeric", month: "short" })}
+                </span>
+              </div>
+              <div className="text-sm text-right">
+                {vs.length === 0 ? (
+                  <span className="text-slate-400">sin visitas</span>
+                ) : (
+                  <>
+                    <div className="text-slate-500">
+                      {vs.filter(esVisita).length} visitas
+                      {vs.some((v) => !esVisita(v)) && ` · ${vs.filter((v) => !esVisita(v)).length} sin visita`}
+                    </div>
+                    <div className="text-xs">
+                      {t.ordenado > 0 && <span className="text-violet-700 font-medium">{money(t.ordenado)} en órdenes</span>}
+                      {t.ordenado > 0 && t.cobrado > 0 && <span className="text-slate-300"> · </span>}
+                      {t.cobrado > 0 && <span className="text-blue-700 font-medium">{money(t.cobrado)} cobrado</span>}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
             {vs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-400">
+              <div className="bg-white rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-400">
                 No se registró ninguna visita
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {vs.map((v) => (
-                  <div key={v.id} className="anim-in" style={delay()}>
-                    <Tarjeta v={v} esAdmin={esAdmin} onCambio={onCambio} ultima={v.id === ultimaId}
-                      abierta={abiertaReal === v.id} onToggle={() => toggle(v.id)} />
-                  </div>
-                ))}
+              <div className="space-y-2">
+                {vs.map((v) => <Tarjeta key={v.id} v={v} esAdmin={esAdmin} onCambio={onCambio} />)}
               </div>
             )}
           </div>
@@ -2204,130 +2119,139 @@ function ListaGastos({ user, esAdmin, vendedores }) {
     setTimeout(() => w.print(), 500);
   }
 
-  const IconoGasto = ({ tipo, pend }) => {
-    const p = { className: "w-[18px] h-[18px]", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" };
-    const svg = tipo === "gasolina" ? <svg {...p}><path d="M3 20V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" /><path d="M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-7l-3-3" /></svg>
-      : tipo === "peaje" ? <svg {...p}><path d="M4 6h16v12H4z" /><path d="M8 6v12M16 6v12" /></svg>
-      : tipo === "almuerzo" ? <svg {...p}><path d="M4 11h16" /><path d="M6 11a6 6 0 0 1 12 0" /><path d="M5 15h14l-1 4H6z" /></svg>
-      : tipo === "estacionamiento" ? <svg {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 17v-9h4a2.5 2.5 0 0 1 0 5H9" /></svg>
-      : tipo === "materiales" ? <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9h10M7 13h6" /></svg>
-      : <svg {...p}><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 2" /></svg>;
-    return <div className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${pend ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{svg}</div>;
-  };
-
-  const Fila = ({ g }) => {
-    const pend = !g.verificada_at;
-    return (
-      <div className="flex items-center gap-3 px-4 py-3 border-t border-slate-100 first:border-0">
-        <IconoGasto tipo={g.tipo} pend={pend} />
-        <div className="flex-1 min-w-0">
-          <div className="text-[13.5px] font-semibold text-slate-900 truncate">{g.descripcion || tipoNombre(g.tipo)}</div>
-          <div className="text-xs text-slate-500 mt-0.5">
-            {fechaCorta(g.fecha)}{esAdmin && g.vendedor ? ` · ${g.vendedor}` : ""}
-            {g.recibo_path && <> · <button onClick={() => verRecibo(g.recibo_path)} className="underline underline-offset-2 text-slate-500">recibo</button></>}
-          </div>
-        </div>
-        <div className="text-right shrink-0">
-          <div className="text-[14.5px] font-extrabold tracking-tight tabular-nums text-slate-900">{dolares(g.monto)}</div>
-          <div className={`text-[10px] font-semibold uppercase tracking-wider mt-0.5 ${pend ? "text-amber-700" : "text-slate-400"}`}>{pend ? "Pendiente" : "Verificado"}</div>
-        </div>
-        {esAdmin && pend && (
-          <button onClick={() => verificar(g)} aria-label="Verificar"
-            className="w-9 h-9 rounded-xl bg-slate-900 text-white grid place-items-center press shrink-0">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5L20 7" /></svg>
-          </button>
-        )}
-      </div>
-    );
-  };
-
-  const totPend = pendientes.reduce((a, g) => a + Number(g.monto || 0), 0);
-  const nVend = Object.keys(resumen.porVendedor || {}).length;
-
   return (
     <div>
-      {/* Mes + vendedor en una fila */}
-      <div className="flex gap-2 mb-3">
-        <div className="relative flex-1">
-          <select value={mes} onChange={(e) => setMes(e.target.value)}
-            className="w-full appearance-none bg-white rounded-xl pl-3 pr-9 py-2.5 text-[13px] font-semibold text-slate-700">
-            {meses().map((m) => <option key={m.val} value={m.val}>{m.label}</option>)}
-          </select>
-          <IconMini k="chevron" className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        {esAdmin && vendedores?.length > 0 && (
-          <div className="relative flex-1">
-            <select value={quien} onChange={(e) => setQuien(e.target.value)}
-              className="w-full appearance-none bg-white rounded-xl pl-3 pr-9 py-2.5 text-[13px] font-semibold text-slate-700">
-              <option value="todos">Todos</option>
-              {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-            </select>
-            <IconMini k="chevron" className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        )}
-      </div>
-
-      {/* Total del mes + pendientes */}
-      <div className="bg-white rounded-2xl p-4 flex justify-between items-end anim-in">
-        <div>
-          <div className="text-[28px] font-extrabold tracking-tight leading-none tabular-nums text-slate-900">{dolares(resumen.total)}</div>
-          <div className="text-xs text-slate-500 mt-1.5">{resumen.count} {resumen.count === 1 ? "recibo" : "recibos"}{esAdmin && nVend > 0 ? ` · ${nVend} ${nVend === 1 ? "vendedor" : "vendedores"}` : ""}</div>
-        </div>
-        <div className="text-right">
-          {pendientes.length > 0
-            ? <><div className="text-[13px] font-bold text-amber-700">{pendientes.length} sin verificar</div><div className="text-xs text-slate-400 tabular-nums">{dolares(totPend)}</div></>
-            : <div className="text-[13px] font-bold text-emerald-700">Todo verificado</div>}
-        </div>
-      </div>
-
+      {/* Exportar + Filtros */}
       {esAdmin && (
-        <div className="flex gap-3 justify-end mt-2 mb-1 px-1">
-          <button onClick={exportarCSV} className="text-xs font-semibold text-slate-500 underline underline-offset-2">Excel</button>
-          <button onClick={exportarPDF} className="text-xs font-semibold text-slate-500 underline underline-offset-2">PDF</button>
+        <div className="flex justify-end gap-2 mb-3">
+          <button onClick={exportarCSV}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-600 flex items-center gap-1">
+            Excel
+          </button>
+          <button onClick={exportarPDF}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-600 flex items-center gap-1">
+            PDF
+          </button>
         </div>
       )}
+      <div className="flex gap-2 mb-4">
+        {esAdmin && vendedores?.length > 0 && (
+          <select value={quien} onChange={(e) => setQuien(e.target.value)}
+            className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="todos">Todos</option>
+            {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        )}
+        <select value={mes} onChange={(e) => setMes(e.target.value)}
+          className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          {meses().map((m) => <option key={m.val} value={m.val}>{m.label}</option>)}
+        </select>
+      </div>
 
-      {/* Lista: pendientes primero */}
-      {gastos.length === 0 ? (
-        <p className="text-sm text-slate-400 text-center py-10">Sin gastos en este mes.</p>
-      ) : (
-        <div className="bg-white rounded-2xl mt-3 overflow-hidden anim-in">
-          {[...pendientes, ...verificados].map((g) => <Fila key={g.id} g={g} />)}
+      {/* Totales */}
+      <div className="grid grid-cols-2 gap-3 mb-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+          <div className="text-2xl font-bold text-slate-900">{money(resumen.total)}</div>
+          <div className="text-xs text-slate-400 uppercase mt-1">Total</div>
         </div>
-      )}
+        <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
+          <div className="text-2xl font-bold text-slate-900">{resumen.count}</div>
+          <div className="text-xs text-slate-400 uppercase mt-1">Gastos</div>
+        </div>
+      </div>
 
-      {esAdmin && Object.keys(resumen.porTipo).length > 0 && (
-        <div className="mt-3">
-          <Seccion titulo="Desglose" resumen="Por vendedor y por categoría" explica="Cómo se reparte el total del mes.">
-            {resumen.porVendedor && Object.keys(resumen.porVendedor).length > 0 && (
-              <div className="mt-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Por vendedor</div>
-                {Object.entries(resumen.porVendedor).sort((a, b) => b[1].total - a[1].total).map(([nom, d]) => (
-                  <div key={nom} className="flex justify-between items-center py-2 border-t border-slate-100 text-sm">
-                    <span className="font-medium text-slate-900">{nom} <span className="text-xs text-slate-400">· {d.count}</span></span>
-                    <span className="font-bold tabular-nums">{dolares(d.total)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="mt-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Por categoría</div>
-              {Object.entries(resumen.porTipo).sort((a, b) => b[1] - a[1]).map(([t, m]) => (
-                <div key={t} className="flex justify-between items-center py-2 border-t border-slate-100 text-sm">
-                  <span className="text-slate-700">{tipoNombre(t)}</span>
-                  <span className="font-bold tabular-nums">{dolares(m)}</span>
-                </div>
-              ))}
+      {/* Por vendedor (admin) */}
+      {esAdmin && resumen.porVendedor && Object.keys(resumen.porVendedor).length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 mb-4 overflow-hidden">
+          <div className="px-3 py-2 text-xs text-slate-400 uppercase tracking-wide bg-slate-50 border-b border-slate-200">Por vendedor</div>
+          {Object.entries(resumen.porVendedor).sort((a, b) => b[1].total - a[1].total).map(([nom, d]) => (
+            <div key={nom} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
+              <div><span className="font-semibold text-sm">{nom}</span> <span className="text-xs text-slate-400">· {d.count} gastos</span></div>
+              <span className="font-semibold text-sm">{money(d.total)}</span>
             </div>
-          </Seccion>
+          ))}
         </div>
       )}
 
-      {/* Nuevo gasto, flotante sobre las pestanas */}
+      {/* Por tipo */}
+      {Object.keys(resumen.porTipo).length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 mb-4 overflow-hidden">
+          <div className="px-3 py-2 text-xs text-slate-400 uppercase tracking-wide bg-slate-50 border-b border-slate-200">Por categoría</div>
+          {Object.entries(resumen.porTipo).sort((a, b) => b[1] - a[1]).map(([t, m]) => (
+            <div key={t} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
+              <span className="text-sm text-slate-600">{tipoNombre(t)}</span>
+              <span className="font-semibold text-sm">{money(m)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Pendientes (admin) */}
+      {esAdmin && pendientes.length > 0 && (
+        <div className="mb-4">
+          <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
+            Pendientes de verificar <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-xs ml-1">{pendientes.length}</span>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            {pendientes.map((g) => (
+              <div key={g.id} className="p-3 border-b border-slate-100 last:border-b-0">
+                <div className="flex justify-between items-start mb-2">
+                  <div>
+                    <div className="font-semibold text-sm">{g.descripcion}</div>
+                    <div className="text-xs text-slate-400">{g.vendedor} · {tipoNombre(g.tipo)} · {fechaCorta(g.fecha)}</div>
+                  </div>
+                  <span className="font-semibold text-sm">{money(g.monto)}</span>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => verificar(g)}
+                    className="flex-1 bg-slate-900 text-white text-sm py-2 rounded-lg font-semibold">✓ Verificar</button>
+                  {g.recibo_path && (
+                    <button onClick={() => verRecibo(g.recibo_path)}
+                      className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Ver recibo</button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Lista de gastos */}
+      <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
+        {esAdmin ? "Todos los gastos" : "Mis gastos"}
+      </div>
+      {gastos.length === 0 ? (
+        <p className="text-sm text-slate-400 text-center py-8">Sin gastos en este período.</p>
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          {(esAdmin ? verificados : gastos).map((g) => (
+            <div key={g.id} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
+              <div className="min-w-0">
+                <div className={`font-medium text-sm truncate ${g.verificada_at ? "text-slate-500" : ""}`}>{g.descripcion}</div>
+                <div className="text-xs text-slate-400">
+                  {esAdmin ? `${g.vendedor} · ` : ""}{tipoNombre(g.tipo)} · {fechaCorta(g.fecha)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`font-semibold text-sm ${g.verificada_at ? "text-slate-500" : ""}`}>{money(g.monto)}</span>
+                {g.verificada_at ? (
+                  <span className="text-emerald-600 text-xs">✓</span>
+                ) : (
+                  <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full">Pendiente</span>
+                )}
+                {g.recibo_path && (
+                  <button onClick={() => verRecibo(g.recibo_path)} className="text-slate-400 text-xs">Ver recibo</button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Botón registrar */}
       <button onClick={() => setRegistrando(true)}
-        className="fixed right-4 z-20 bg-slate-900 text-white rounded-2xl px-4 py-3 text-[13px] font-bold shadow-lg press flex items-center gap-2"
-        style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}>
-        <span className="text-lg leading-none">+</span> Nuevo gasto
+        className="w-full bg-slate-900 text-white rounded-lg py-3.5 font-semibold mt-4">
+        + Registrar gasto
       </button>
 
       {/* Visor de recibo */}
@@ -2437,13 +2361,12 @@ export default function App() {
   const [visitas, setVisitas] = useState([]);
   const [tab, setTab] = useState("nueva");
   useEffect(() => { TAB_ACTUAL = tab; }, [tab]);
-  const [preset, setPreset] = useState("hoy");
-  const [desde, setDesde] = useState(rango("hoy")[0]);
-  const [hasta, setHasta] = useState(rango("hoy")[1]);
+  const [preset, setPreset] = useState("semana");
+  const [desde, setDesde] = useState(rango("semana")[0]);
+  const [hasta, setHasta] = useState(rango("semana")[1]);
   const [quien, setQuien] = useState("todos");
-  const [buscar, setBuscar] = useState("");
-  const [cargandoV, setCargandoV] = useState(true);
   const [soloPendientes, setSoloPendientes] = useState(false);
+  const [pendientes, setPendientes] = useState(0);
   const [vendedores, setVendedores] = useState([]);
   const [enVisita, setEnVisita] = useState(false);
   const [tick, setTick] = useState(0);
@@ -2501,7 +2424,6 @@ export default function App() {
 
   const cargarVisitas = async () => {
     if (!user) return;
-    setCargandoV(true);
     let q = supabase.from("v_visitas").select("*").gte("fecha", desde).lte("fecha", hasta)
       .order("fecha", { ascending: false }).order("created_at", { ascending: false });
     if (user.rol === "vendedor") q = q.eq("vendedor_id", user.id);
@@ -2529,7 +2451,6 @@ export default function App() {
       }
     }
     setVisitas(lista);
-    setCargandoV(false);
   };
 
   useEffect(() => { cargarVisitas(); }, [user, desde, hasta, quien, soloPendientes]);
@@ -2547,95 +2468,60 @@ export default function App() {
   const tabActiva = (k) => k === "mas" ? extras.some(([e]) => e === tab) : tab === k;
   const verTabs = !(tab === "nueva" && enVisita);
 
-  const enLista = tab === "visitas" || tab === "stats";
-  // Pendientes de revisar dentro de lo cargado (antes este contador nunca se llenaba)
-  const pendientes = visitas.filter((v) => esVisita(v) && !v.revisada).length;
-  const tituloTab = { visitas: esAdmin ? "Visitas" : "Mis visitas", stats: esAdmin ? "Resumen" : "Mis números",
-    gastos: "Gastos", clientes: "Clientes", correos: "Correos" }[tab];
-  const visitasFiltradas = buscar.trim()
-    ? visitas.filter((v) => fold(v.cliente + " " + v.pueblo).includes(fold(buscar.trim())))
-    : visitas;
-
   return (
     <div className="min-h-screen bg-slate-100">
-      <style>{MOTION_CSS}</style>
       <header className="bg-slate-900 text-white sticky top-0 z-30">
-        <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-3.5">
-          <div className="flex justify-between items-center">
-            <div>
-              <div className="font-bold text-[17px] tracking-tight">{tituloTab || `Hola, ${user.nombre?.split(" ")[0]}`}</div>
-              <div className="text-[11px] text-slate-400">
-                {tituloTab ? `${user.nombre?.split(" ")[0]} · ${esAdmin ? "Admin" : "Vendedor"}` : (esAdmin ? "Admin" : "Vendedor")}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={actualizarApp} title={`Actualizar · ${APP_VERSION}`} aria-label="Actualizar"
-                className="w-9 h-9 rounded-[10px] bg-white/10 grid place-items-center text-slate-300 press">
-                <IconMini k="refresh" className="w-[18px] h-[18px]" />
-              </button>
-              <button onClick={async () => { await salir(); setSesion(null); setUser(null); }} aria-label="Salir"
-                className="w-9 h-9 rounded-[10px] bg-white/10 grid place-items-center text-slate-300 press">
-                <IconMini k="salir" className="w-[18px] h-[18px]" />
-              </button>
-            </div>
+        <div className="max-w-2xl mx-auto px-4 h-16 flex justify-between items-center">
+          <div>
+            <div className="font-bold">Hola, {user.nombre?.split(" ")[0]}</div>
+            <div className="text-xs text-slate-400">{esAdmin ? "Admin" : "Vendedor"}</div>
           </div>
-          {enLista && (
-            <div className="mt-3.5">
-              <Filtros oscuro preset={preset} setPreset={setPreset} desde={desde} hasta={hasta}
-                setDesde={setDesde} setHasta={setHasta} />
-            </div>
-          )}
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={actualizarApp} title={APP_VERSION}
+              className="text-xs text-slate-300 px-2 py-3 border border-slate-700 rounded-lg leading-none">
+              Actualizar
+            </button>
+            <button onClick={async () => { await salir(); setSesion(null); setUser(null); }}
+              className="text-sm text-slate-300 px-2 py-3">Salir</button>
+          </div>
         </div>
       </header>
 
-      <main key={tab} className={`max-w-2xl mx-auto p-4 anim-fade ${verTabs ? "pb-28" : ""}`}>
+      <main className={`max-w-2xl mx-auto p-4 ${verTabs ? "pb-28" : ""}`}>
         {tab === "nueva" && (
           <NuevaVisita user={user} clientes={clientes} pueblos={pueblos} tick={tick} onActiva={setEnVisita}
             onGuardado={() => { cargarVisitas(); setTick((t) => t + 1); }} />
         )}
 
-        {enLista && (
+        {(tab === "visitas" || tab === "stats") && (
           <>
-            {tab === "visitas" && (
-              <div className="flex gap-2 mb-1">
-                <label className="flex-1 min-w-0 flex items-center gap-2 bg-white rounded-xl px-3 py-2.5 text-[13px]">
-                  <IconMini k="buscar" className="w-4 h-4 text-slate-400 shrink-0" />
-                  <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)}
-                    placeholder="Buscar" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400" />
-                </label>
-                {esAdmin && (
-                  <button onClick={() => setSoloPendientes((p) => !p)}
-                    className={`rounded-xl px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap press ${
-                      soloPendientes ? "bg-amber-50 text-amber-900" : "bg-white text-slate-700"}`}>
-                    Por revisar {(soloPendientes ? visitas.length : pendientes) > 0 && (
-                      <b className="text-amber-700">{soloPendientes ? visitas.length : pendientes}</b>)}
-                  </button>
-                )}
-              </div>
+            <Filtros preset={preset} setPreset={setPreset} desde={desde} hasta={hasta}
+              setDesde={setDesde} setHasta={setHasta} />
+            {esAdmin && tab === "visitas" && (
+              <button onClick={() => setSoloPendientes((p) => !p)}
+                className={`w-full rounded-lg px-3 py-2.5 mb-3 text-sm font-semibold border ${
+                  soloPendientes ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-300"}`}>
+                {soloPendientes
+                  ? `Viendo solo las pendientes (${visitas.length})`
+                  : pendientes === 0
+                    ? "Todas revisadas en este período"
+                    : `Ver solo las pendientes de revisar (${pendientes})`}
+              </button>
             )}
             {esAdmin && (
-              <div className={`relative ${tab === "visitas" ? "mb-4" : "mb-4"}`}>
-                <select value={quien} onChange={(e) => setQuien(e.target.value)}
-                  className="w-full appearance-none bg-white rounded-xl pl-3 pr-9 py-2.5 text-[13px] font-semibold text-slate-700">
-                  <option value="todos">Todos los vendedores</option>
-                  {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
-                </select>
-                <IconMini k="chevron" className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              </div>
+              <select value={quien} onChange={(e) => setQuien(e.target.value)}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2.5 mb-4 bg-white font-medium">
+                <option value="todos">Todos los vendedores</option>
+                {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+              </select>
             )}
-            {tab === "visitas" ? (
-              <div key={`${desde}|${hasta}|${quien}|${soloPendientes}|${buscar.trim() ? 1 : 0}`} className="anim-fade">
-                <ListaVisitas esAdmin={esAdmin} desde={desde} hasta={hasta} visitas={visitasFiltradas}
-                  agrupar={preset !== "mes" && !buscar.trim()} onCambio={cargarVisitas} cargando={cargandoV && !visitas.length} />
-              </div>
-            ) : (
-              <div key={`${desde}|${hasta}|${quien}`} className="anim-fade">
-                <Stats visitas={visitas} desde={desde} hasta={hasta}
+            {tab === "visitas"
+              ? <ListaVisitas visitas={visitas} esAdmin={esAdmin} desde={desde} hasta={hasta}
+                  agrupar={preset !== "mes"} onCambio={cargarVisitas} />
+              : <Stats visitas={visitas} desde={desde} hasta={hasta}
                   vendedorId={esAdmin ? (quien !== "todos" ? quien : null) : user.id}
                   verVendedores={esAdmin && quien === "todos"}
-                  onVendedor={(id) => { setQuien(id); window.scrollTo(0, 0); }} />
-              </div>
-            )}
+                  onVendedor={(id) => { setQuien(id); window.scrollTo(0, 0); }} />}
           </>
         )}
 
@@ -2668,8 +2554,8 @@ export default function App() {
       )}
 
       {masAbierto && (
-        <div className="fixed inset-0 z-40 bg-black/40 flex items-end anim-fade" onClick={() => setMasAbierto(false)}>
-          <div className="w-full max-w-2xl mx-auto bg-white rounded-t-2xl p-4 space-y-2 anim-sheet"
+        <div className="fixed inset-0 z-40 bg-black/40 flex items-end" onClick={() => setMasAbierto(false)}>
+          <div className="w-full max-w-2xl mx-auto bg-white rounded-t-2xl p-4 space-y-2"
             style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
             onClick={(e) => e.stopPropagation()}>
             <div className="text-xs font-semibold text-slate-600 uppercase tracking-wider px-1 pb-1">Más</div>
