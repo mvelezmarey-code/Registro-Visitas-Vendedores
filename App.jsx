@@ -32,7 +32,7 @@ const borrar = (k) => { try { localStorage.removeItem(k); } catch {} };
    Este boton borra el service worker y las caches del navegador y vuelve a
    cargar el app con un parametro nuevo en la URL para forzar la version fresca.
    La sesion NO se pierde (vive en localStorage y no se toca). */
-const APP_VERSION = "v3.16";
+const APP_VERSION = "v3.17";
 const K_TAB_VOLVER = "rv.tab_volver";
 let TAB_ACTUAL = null; // la pantalla principal lo mantiene al dia
 async function actualizarApp() {
@@ -1179,19 +1179,25 @@ function Barra({ partes }) {
   const vivas = partes.filter(([n]) => n > 0);
   if (!vivas.length) return null;
   return (
-    <div className="flex h-3 rounded-md overflow-hidden gap-0.5 my-3 bg-slate-100">
+    <div className="flex h-2.5 rounded-md overflow-hidden gap-0.5 my-3 bg-slate-100">
       {vivas.map(([n, color], i) => <span key={i} style={{ flex: n, background: color }} />)}
     </div>
   );
 }
 
 // Tarjeta de una seccion del resumen: titulo + una oracion que explica que es
-function Seccion({ titulo, explica, children }) {
+function Seccion({ titulo, explica, resumen, abre, children }) {
+  const [on, setOn] = useState(!!abre);
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4">
-      <h3 className="text-lg font-bold text-slate-900 leading-tight">{titulo}</h3>
-      <p className="text-sm text-slate-500 mt-0.5">{explica}</p>
-      {children}
+    <div className="bg-white rounded-2xl px-4 py-3.5">
+      <button onClick={() => setOn((o) => !o)} className="w-full text-left flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-[14px] font-bold text-slate-900 leading-tight">{titulo}</h3>
+          <p className="text-xs text-slate-400 mt-0.5 leading-snug">{on ? explica : (resumen || explica)}</p>
+        </div>
+        <span className="text-slate-300 text-[11px] mt-1 shrink-0">{on ? "\u25B4" : "\u25BE"}</span>
+      </button>
+      {on && <div className="anim-in">{children}</div>}
     </div>
   );
 }
@@ -1200,8 +1206,8 @@ function Seccion({ titulo, explica, children }) {
 function FilaStat({ color, titulo, sub, num, numSub, lista, monto, abierta, onToggle }) {
   return (
     <div className="border-t border-slate-100 first:border-0">
-      <button onClick={onToggle} className="w-full flex items-center gap-3 py-3 text-left">
-        {color && <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: color }} />}
+      <button onClick={onToggle} className="w-full flex items-center gap-3 py-2.5 text-left text-sm">
+        {color && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />}
         <span className="flex-1 min-w-0">
           <span className="block font-medium text-slate-900">{titulo}</span>
           {sub && <span className="block text-xs text-slate-500">{sub}</span>}
@@ -1338,39 +1344,27 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
   }, [visitas]);
 
   const nVis = s.vis.length, nOrd = s.ordDes.length, nNo = s.noComp.length;
-  const Kpi = ({ v, l, antes }) => (
-    <div className="rounded-xl p-3 min-w-0 bg-white/85">
-      <div className="text-xl font-bold truncate tabular-nums" style={{ fontFamily: "var(--font-display)" }}>{v}</div>
-      <div className="text-xs" style={{ color: "#2C4F72" }}>{l}</div>
-      {prev && <div className="text-[11px] mt-0.5" style={{ color: "#2C4F72" }}>{antes} el período anterior</div>}
-    </div>
-  );
-  const Mini = ({ l, v, sub }) => (
-    <div className="bg-white rounded-xl border border-slate-200 p-3">
-      <div className="text-lg font-bold text-slate-900">{v}</div>
-      <div className="text-xs text-slate-500">{l}</div>
-      {sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}
-    </div>
-  );
   const vacio = (t) => <p className="text-sm text-slate-500 mt-3">{t}</p>;
 
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl p-4" style={{ background: "#CFE5F8", color: "#0B2A4A" }}>
-        <div className="text-xl font-bold leading-tight">Resumen de ventas en la calle</div>
-        <div className="text-sm mt-1" style={{ color: "#2C4F72" }}>
-          Cada número se compara con el período anterior del mismo largo.
+      {/* Una cifra grande; lo demas, debajo */}
+      <div className="px-1 pt-2 pb-1 anim-in">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Visitas en el período</div>
+        <div className="text-[40px] font-extrabold tracking-tight leading-none mt-1 tabular-nums text-slate-900">{nVis}</div>
+        <div className="text-[13px] text-slate-500 mt-2 leading-snug">
+          {prev && <><b className={nVis >= prev.visitas ? "text-emerald-700" : "text-amber-700"}>{nVis >= prev.visitas ? "+" : ""}{nVis - prev.visitas}</b> vs el período anterior · </>}
+          <b className="text-slate-900">{dolares(s.ordenado)}</b> en {s.conOrden.length + s.ven.filter((v) => v.hubo_orden).length} órdenes
+          {s.cobrado > 0 && <> · <b className="text-slate-900">{dolares(s.cobrado)}</b> cobrado</>}
         </div>
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <Kpi v={nVis} l="Visitas" antes={prev?.visitas} />
-          <Kpi v={s.clientes} l="Clientes distintos" antes={prev?.clientes} />
-          <Kpi v={dolares(s.ordenado)} l="Ordenado" antes={dolares(prev?.ordenado)} />
-          <Kpi v={dolares(s.cobrado)} l="Cobrado" antes={dolares(prev?.cobrado)} />
+        <div className="text-xs text-slate-400 mt-1.5">
+          {s.clientes} clientes · {s.pueblos} pueblos · {Math.floor(s.tiempo / 60)} min por visita · {s.revisadas}/{visitas.length} revisadas
         </div>
       </div>
 
-      <Seccion titulo="Lo importante" explica="Las tres cosas que hay que saber si no miras nada más.">
-        <ul className="mt-2 divide-y divide-slate-100 text-slate-900 font-medium">
+      <Seccion titulo="Lo importante" explica="Las tres cosas que hay que saber si no miras nada más."
+        resumen={nVis ? `${nVis - s.soloVisita.length} de ${nVis} terminaron en orden o cobro` : "Sin visitas en este período"}>
+        <ul className="mt-2 divide-y divide-slate-100 text-slate-900 text-sm font-medium">
           <li className="py-2">{nVis
             ? `De ${nVis} visitas, ${nVis - s.soloVisita.length} terminaron en orden o cobro y ${s.soloVisita.length} fueron solo visita.`
             : "No hubo visitas en este período."}</li>
@@ -1384,21 +1378,22 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="Despacho desde la camioneta"
+        resumen={nOrd ? `${nNo} de ${nOrd} órdenes no salieron completas (${pct(nNo, nOrd)})` : "Sin órdenes con este dato"}
         explica="De las órdenes que se hicieron en una visita, cuántas pudo dejar el vendedor completas y cuántas tuvieron que salir de Marey. No cuenta las ventas por teléfono.">
         {!nOrd ? vacio("No hay órdenes con este dato en el período.") : (
           <>
             <div className="mt-3 text-3xl font-bold text-slate-900 leading-tight tabular-nums">
               {nNo} de {nOrd} <span className="text-sm font-medium text-slate-500">órdenes no se despacharon completas ({pct(nNo, nOrd)})</span>
             </div>
-            <Barra partes={[[s.completas.length, "#16a34a"], [s.parcial.length, "#b4520f"], [s.nada.length, "#d97706"]]} />
+            <Barra partes={[[s.completas.length, "#0E1116"], [s.parcial.length, "#9AA1AB"], [s.nada.length, "#F59E0B"]]} />
             <div>
-              <FilaStat color="#16a34a" titulo="Despachada completa" sub="Todo salió de la camioneta"
+              <FilaStat color="#0E1116" titulo="Despachada completa" sub="Todo salió de la camioneta"
                 num={s.completas.length} numSub={dolares(s.suma(s.completas, entregado))}
                 lista={s.completas} monto={(v) => dolares(entregado(v))} abierta={ab.d1} onToggle={() => tog("d1")} />
-              <FilaStat color="#b4520f" titulo="Despachó una parte" sub="El resto fue pedido a Marey"
+              <FilaStat color="#9AA1AB" titulo="Despachó una parte" sub="El resto fue pedido a Marey"
                 num={s.parcial.length} numSub={`${dolares(s.suma(s.parcial, pedido))} a Marey`}
                 lista={s.parcial} monto={(v) => dolares(pedido(v))} abierta={ab.d2} onToggle={() => tog("d2")} />
-              <FilaStat color="#d97706" titulo="No despachó nada" sub="Toda la orden fue pedido a Marey"
+              <FilaStat color="#F59E0B" titulo="No despachó nada" sub="Toda la orden fue pedido a Marey"
                 num={s.nada.length} numSub={`${dolares(s.suma(s.nada, pedido))} a Marey`}
                 lista={s.nada} monto={(v) => dolares(pedido(v))} abierta={ab.d3} onToggle={() => tog("d3")} />
             </div>
@@ -1412,15 +1407,16 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="Por qué no se despachó"
+        resumen={nNo ? `${s.sinMerc.length} sin mercancía · ${s.grande.length} orden grande` : "Sin pedidos a Marey"}
         explica={'La razón que puso el vendedor cada vez que una orden tuvo que salir de Marey. Si sube "no tenía la mercancía", hay que revisar el restock de las camionetas.'}>
         {!nNo ? vacio("No hubo pedidos a Marey en este período.") : (
           <>
-            <Barra partes={[[s.sinMerc.length, "#d97706"], [s.grande.length, "#cbd5e1"]]} />
+            <Barra partes={[[s.sinMerc.length, "#F59E0B"], [s.grande.length, "#DDDBD4"]]} />
             <div>
-              <FilaStat color="#d97706" titulo={MOTIVOS.sin_mercancia} sub={`${pct(s.sinMerc.length, nNo)} de los pedidos`}
+              <FilaStat color="#F59E0B" titulo={MOTIVOS.sin_mercancia} sub={`${pct(s.sinMerc.length, nNo)} de los pedidos`}
                 num={s.sinMerc.length} numSub={dolares(s.suma(s.sinMerc, pedido))}
                 lista={s.sinMerc} monto={(v) => dolares(pedido(v))} abierta={ab.m1} onToggle={() => tog("m1")} />
-              <FilaStat color="#cbd5e1" titulo={MOTIVOS.orden_grande} sub={`${pct(s.grande.length, nNo)} de los pedidos`}
+              <FilaStat color="#DDDBD4" titulo={MOTIVOS.orden_grande} sub={`${pct(s.grande.length, nNo)} de los pedidos`}
                 num={s.grande.length} numSub={dolares(s.suma(s.grande, pedido))}
                 lista={s.grande} monto={(v) => dolares(pedido(v))} abierta={ab.m2} onToggle={() => tog("m2")} />
             </div>
@@ -1429,18 +1425,19 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       <Seccion titulo="En qué terminaron las visitas"
+        resumen={nVis ? `${pct(s.conOrden.length, nVis)} con orden · ${pct(s.soloCobro.length, nVis)} solo cobro · ${pct(s.soloVisita.length, nVis)} solo visita` : "Sin visitas"}
         explica="De cada visita, si salió con una orden, con un cobro, o si fue solo pasar por el negocio.">
         {!nVis ? vacio("No hubo visitas en este período.") : (
           <>
-            <Barra partes={[[s.conOrden.length, "#7c3aed"], [s.soloCobro.length, "#2563eb"], [s.soloVisita.length, "#cbd5e1"]]} />
+            <Barra partes={[[s.conOrden.length, "#0E1116"], [s.soloCobro.length, "#9AA1AB"], [s.soloVisita.length, "#DDDBD4"]]} />
             <div>
-              <FilaStat color="#7c3aed" titulo="Con orden" sub={`${pct(s.conOrden.length, nVis)} de las visitas`}
+              <FilaStat color="#0E1116" titulo="Con orden" sub={`${pct(s.conOrden.length, nVis)} de las visitas`}
                 num={s.conOrden.length} numSub={dolares(s.suma(s.conOrden, (v) => Number(v.orden_monto || 0)))}
                 lista={s.conOrden} monto={(v) => dolares(v.orden_monto)} abierta={ab.r1} onToggle={() => tog("r1")} />
-              <FilaStat color="#2563eb" titulo="Solo cobro" sub={`${pct(s.soloCobro.length, nVis)} de las visitas`}
+              <FilaStat color="#9AA1AB" titulo="Solo cobro" sub={`${pct(s.soloCobro.length, nVis)} de las visitas`}
                 num={s.soloCobro.length} numSub={dolares(s.suma(s.soloCobro, (v) => Number(v.cobro_monto || 0)))}
                 lista={s.soloCobro} monto={(v) => dolares(v.cobro_monto)} abierta={ab.r2} onToggle={() => tog("r2")} />
-              <FilaStat color="#cbd5e1" titulo="Solo visita" sub={`${pct(s.soloVisita.length, nVis)} de las visitas, sin orden ni cobro`}
+              <FilaStat color="#DDDBD4" titulo="Solo visita" sub={`${pct(s.soloVisita.length, nVis)} de las visitas, sin orden ni cobro`}
                 num={s.soloVisita.length} lista={s.soloVisita} monto={() => ""} abierta={ab.r3} onToggle={() => tog("r3")} />
             </div>
           </>
@@ -1448,31 +1445,26 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
       </Seccion>
 
       {verVendedores && porVendedor.length > 0 && (
-        <Seccion titulo="Por vendedor"
-          explica="Los mismos números, uno al lado del otro. Toca un vendedor para ver todo el resumen solo de él.">
-          {porVendedor.map((x) => (
-            <button key={x.id} onClick={() => onVendedor(x.id)}
-              className="block w-full text-left border border-slate-200 rounded-xl p-3 mt-3">
-              <div className="flex justify-between items-baseline gap-2">
-                <span className="font-bold text-slate-900">{x.nombre}</span>
-                <span className="text-xs font-semibold text-accent">Ver solo {x.nombre?.split(" ")[0]}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 mt-2">
-                {[[x.visitas, "visitas"], [pct(x.conResultado, x.visitas), "visitas con orden o cobro"],
-                  [dolares(x.ordenado), "ordenado"], [dolares(x.cobrado), "cobrado"],
-                  [`${x.noComp} de ${x.ordenes}`, "órdenes sin despachar completas"], [x.ventas, "ventas sin visita"]].map(([v, l]) => (
-                  <div key={l} className="bg-slate-50 rounded-lg px-2.5 py-2 min-w-0">
-                    <div className="font-bold text-slate-900 truncate tabular-nums">{v}</div>
-                    <div className="text-[11px] text-slate-500 leading-tight">{l}</div>
-                  </div>
-                ))}
-              </div>
-            </button>
-          ))}
+        <Seccion titulo="Por vendedor" abre
+          explica="Visitas de cada uno. Toca un vendedor para ver todo el resumen solo de él.">
+          <div className="mt-2">
+            {porVendedor.map((x) => {
+              const max = Math.max(...porVendedor.map((y) => y.visitas), 1);
+              return (
+                <button key={x.id} onClick={() => onVendedor(x.id)} className="w-full flex items-center gap-3 py-2 text-left press">
+                  <span className="w-[76px] text-[13px] font-semibold text-slate-900 truncate">{x.nombre?.split(" ")[0]}</span>
+                  <span className="flex-1 h-2.5 rounded-md bg-slate-100 overflow-hidden"><span className="block h-full bg-slate-900 rounded-md" style={{ width: `${(x.visitas / max) * 100}%` }} /></span>
+                  <span className="w-8 text-right text-[13px] font-bold tabular-nums">{x.visitas}</span>
+                  <span className="w-[62px] text-right text-xs text-slate-500 tabular-nums">{dolares(x.ordenado)}</span>
+                </button>
+              );
+            })}
+          </div>
         </Seccion>
       )}
 
       <Seccion titulo="Ventas sin visita"
+        resumen={s.ven.length ? `${s.ven.length} · ${dolares(s.suma(s.ven, (v) => Number(v.orden_monto || 0) + Number(v.cobro_monto || 0)))}` : "Ninguna en este período"}
         explica="Órdenes y cobros que entraron por teléfono, WhatsApp o email, sin que el vendedor fuera al negocio.">
         {!s.ven.length ? vacio("No hubo ventas sin visita en este período.") : (
           <div className="mt-1">
@@ -1487,7 +1479,7 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
         )}
       </Seccion>
 
-      <Seccion titulo="Otras actividades" explica="Las veces que el vendedor registró algo que no fue visitar ni vender.">
+      <Seccion titulo="Otras actividades" resumen={acts.length ? `${acts.length} registradas` : "Ninguna en este período"} explica="Las veces que el vendedor registró algo que no fue visitar ni vender.">
         {!acts.length ? vacio("No se registró ninguna en este período.") : (
           <div className="mt-2 divide-y divide-slate-100">
             {Object.entries(TIPOS_ACT).map(([k, l]) => (
@@ -1500,16 +1492,9 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
         )}
       </Seccion>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Mini l="Pueblos" v={s.pueblos} />
-        <Mini l="Tiempo prom." v={`${Math.floor(s.tiempo / 60)}m ${s.tiempo % 60}s`} sub="por visita" />
-        <Mini l="Revisadas" v={`${s.revisadas}/${visitas.length}`}
-          sub={s.revisadas === visitas.length ? "al día" : `${visitas.length - s.revisadas} pendientes`} />
-      </div>
-
       {porDia.length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 font-semibold text-slate-900">Por día de la semana</div>
+        <Seccion titulo="Por día de la semana" resumen="Toca un día para ver sus visitas" explica="Cuánto se visita cada día de la semana en este período.">
+        <div className="-mx-4 mt-2 border-t border-slate-100">
           {porDia.map(([d, x]) => (
             <div key={d} className="border-b border-slate-100 last:border-0">
               <button onClick={() => setAbierto(abierto === d ? null : d)}
@@ -1556,16 +1541,8 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
                                   {[v.estado_cuenta_ok, v.creditos_ok, v.gondola_ok].filter(Boolean).length}/3
                                 </span>
                               : <span className="text-xs text-accent font-semibold">{CANALES[v.canal] || v.canal}</span>}
-                            {v.hubo_orden && (
-                              <span className="bg-violet-100 text-violet-800 text-xs font-bold px-2 py-0.5 rounded">
-                                {money(v.orden_monto)}
-                              </span>
-                            )}
-                            {v.hubo_cobro && (
-                              <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-0.5 rounded">
-                                {money(v.cobro_monto)}
-                              </span>
-                            )}
+                            {v.hubo_orden && <span className="text-xs font-bold text-slate-900 tabular-nums">{dolares(v.orden_monto)}</span>}
+                            {v.hubo_cobro && <span className="text-xs font-semibold text-slate-500 tabular-nums">cobró {dolares(v.cobro_monto)}</span>}
                           </div>
                         </div>
                       ))}
@@ -1576,6 +1553,7 @@ function Stats({ visitas, desde, hasta, vendedorId, verVendedores, onVendedor })
             </div>
           ))}
         </div>
+        </Seccion>
       )}
     </div>
   );
@@ -1625,7 +1603,7 @@ function Puntos({ v }) {
   );
 }
 
-function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
+function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima, abierta, onToggle }) {
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
@@ -1655,8 +1633,8 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
   const pendiente = esVisita(v) && !v.revisada;
 
   return (
-    <div className={`bg-white rounded-2xl px-4 pt-3.5 pb-3 grid gap-x-2.5 ${esAdmin ? "grid-cols-[14px_1fr_auto]" : "grid-cols-[1fr_auto]"} ${
-      ultima ? "ring-[1.5px] ring-slate-900" : ""}`}>
+    <div className={`bg-white rounded-2xl px-4 pt-3.5 pb-3 grid gap-x-2.5 ${esAdmin ? "grid-cols-[14px_1fr_auto_14px]" : "grid-cols-[1fr_auto_14px]"} ${
+      abierta ? "ring-[1.5px] ring-slate-900" : ""}`} onClick={onToggle} role="button">
 
       {ultima && (
         <div className="col-span-full flex justify-between items-center mb-2">
@@ -1679,7 +1657,7 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
           {v.pueblo}
           {esAdmin && ` · ${v.vendedor}`}
           {esVisita(v)
-            ? (v.segundos != null && ` · ${Math.floor(v.segundos / 60)} min`)
+            ? (abierta && v.segundos != null && ` · ${Math.floor(v.segundos / 60)} min`)
             : ` · por ${(CANALES[v.canal] || v.canal).toLowerCase()}`}
         </div>
       </div>
@@ -1702,8 +1680,11 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
         )}
       </div>
 
+      <div className="self-center text-slate-300 text-[11px] pl-1">{abierta ? "\u25B4" : "\u25BE"}</div>
+
+      {abierta && <div className="col-span-full anim-in" onClick={(e) => e.stopPropagation()}>
       {/* resultado: desglose, cobro, checks, fotos, revision (vendedor) */}
-      <div className={`${esAdmin ? "col-start-2" : "col-start-1"} col-end-[-1] mt-2.5 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1`}>
+      <div className={`${esAdmin ? "pl-[24px]" : ""} mt-2.5 text-[12.5px] flex flex-wrap items-center gap-x-3 gap-y-1`}>
         {conDesglose(v) && entregado(v) > 0 && <span className="text-emerald-700 font-semibold">{dolares(entregado(v))} de la camioneta</span>}
         {conDesglose(v) && pedido(v) > 0 && <span className="text-amber-700 font-semibold">{dolares(pedido(v))} pedido a Marey</span>}
         {conDesglose(v) && pedido(v) > 0 && v.pedido_motivo && <span className="text-slate-400">{(MOTIVOS[v.pedido_motivo] || "").toLowerCase()}</span>}
@@ -1723,17 +1704,17 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
       </div>
 
       {v.pueblo_corregido && (
-        <div className={`${esAdmin ? "col-start-2" : "col-start-1"} col-end-[-1] mt-1.5 text-xs text-amber-700`}>
+        <div className={`${esAdmin ? "pl-[24px]" : ""} mt-1.5 text-xs text-amber-700`}>
           Pueblo corregido · en el sistema está en {v.pueblo_registrado}
         </div>
       )}
 
       {v.notas && (
-        <div className={`${esAdmin ? "col-start-2" : "col-start-1"} col-end-[-1] mt-1.5 text-[12.5px] text-slate-500 italic leading-snug`}>{v.notas}</div>
+        <div className={`${esAdmin ? "pl-[24px]" : ""} mt-1.5 text-[12.5px] text-slate-500 italic leading-snug`}>{v.notas}</div>
       )}
 
       {esAdmin && esVisita(v) && (
-        <div className="col-span-full mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center">
+        <div className="mt-3 pt-2.5 border-t border-slate-100 flex justify-between items-center">
           {v.revisada ? (
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-emerald-700 anim-fade">
               <IconMini k="check" />Revisada por {v.revisada_nombre}
@@ -1776,8 +1757,10 @@ function Tarjeta({ v, esAdmin, verFecha, onCambio, ultima }) {
         </div>
       )}
 
+      </div>}
+
       {visor && (
-        <div onClick={() => setVisor(false)}
+        <div onClick={(e) => { e.stopPropagation(); setVisor(false); }}
           className="fixed inset-0 z-50 bg-black/90 overflow-y-auto p-4 anim-fade">
           <div className="max-w-md mx-auto space-y-3 py-10">
             {v.fotos.map((src, i) => (
@@ -1834,6 +1817,11 @@ function EncabezadoDia({ titulo, fecha, nota, vs }) {
 }
 
 function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, cargando }) {
+  // Una sola tarjeta abierta a la vez; la ultima registrada abre sola al entrar
+  const [abiertaId, setAbiertaId] = useState(null);
+  const [tocada, setTocada] = useState(false);
+  const abiertaReal = tocada ? abiertaId : (visitas[0]?.id ?? null);
+  const toggle = (id) => { setTocada(true); setAbiertaId(abiertaReal === id ? null : id); };
   const grupos = useMemo(() => {
     if (!agrupar) return null;
     const m = {};
@@ -1854,7 +1842,7 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, carga
 
   // La lista viene de mas reciente a mas vieja: la primera es la ultima registrada
   const ultimaId = visitas[0]?.id;
-  const NOTA = "De la más reciente a la más vieja";
+  const NOTA = "Más reciente arriba · toca una para abrirla";
   let idx = 0; // para el escalonado de entrada (solo las primeras 6)
   const delay = () => ({ animationDelay: `${Math.min(idx++, 6) * 30}ms` });
 
@@ -1868,7 +1856,8 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, carga
         <div className="space-y-2.5">
           {visitas.map((v) => (
             <div key={v.id} className="anim-in" style={delay()}>
-              <Tarjeta v={v} esAdmin={esAdmin} verFecha onCambio={onCambio} ultima={v.id === ultimaId} />
+              <Tarjeta v={v} esAdmin={esAdmin} verFecha onCambio={onCambio} ultima={v.id === ultimaId}
+                abierta={abiertaReal === v.id} onToggle={() => toggle(v.id)} />
             </div>
           ))}
         </div>
@@ -1895,7 +1884,8 @@ function ListaVisitas({ visitas, esAdmin, desde, hasta, agrupar, onCambio, carga
               <div className="space-y-2.5">
                 {vs.map((v) => (
                   <div key={v.id} className="anim-in" style={delay()}>
-                    <Tarjeta v={v} esAdmin={esAdmin} onCambio={onCambio} ultima={v.id === ultimaId} />
+                    <Tarjeta v={v} esAdmin={esAdmin} onCambio={onCambio} ultima={v.id === ultimaId}
+                      abierta={abiertaReal === v.id} onToggle={() => toggle(v.id)} />
                   </div>
                 ))}
               </div>
@@ -2214,139 +2204,130 @@ function ListaGastos({ user, esAdmin, vendedores }) {
     setTimeout(() => w.print(), 500);
   }
 
+  const IconoGasto = ({ tipo, pend }) => {
+    const p = { className: "w-[18px] h-[18px]", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" };
+    const svg = tipo === "gasolina" ? <svg {...p}><path d="M3 20V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14" /><path d="M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-7l-3-3" /></svg>
+      : tipo === "peaje" ? <svg {...p}><path d="M4 6h16v12H4z" /><path d="M8 6v12M16 6v12" /></svg>
+      : tipo === "almuerzo" ? <svg {...p}><path d="M4 11h16" /><path d="M6 11a6 6 0 0 1 12 0" /><path d="M5 15h14l-1 4H6z" /></svg>
+      : tipo === "estacionamiento" ? <svg {...p}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 17v-9h4a2.5 2.5 0 0 1 0 5H9" /></svg>
+      : tipo === "materiales" ? <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9h10M7 13h6" /></svg>
+      : <svg {...p}><circle cx="12" cy="12" r="8" /><path d="M12 8v4l2.5 2" /></svg>;
+    return <div className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${pend ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{svg}</div>;
+  };
+
+  const Fila = ({ g }) => {
+    const pend = !g.verificada_at;
+    return (
+      <div className="flex items-center gap-3 px-4 py-3 border-t border-slate-100 first:border-0">
+        <IconoGasto tipo={g.tipo} pend={pend} />
+        <div className="flex-1 min-w-0">
+          <div className="text-[13.5px] font-semibold text-slate-900 truncate">{g.descripcion || tipoNombre(g.tipo)}</div>
+          <div className="text-xs text-slate-500 mt-0.5">
+            {fechaCorta(g.fecha)}{esAdmin && g.vendedor ? ` · ${g.vendedor}` : ""}
+            {g.recibo_path && <> · <button onClick={() => verRecibo(g.recibo_path)} className="underline underline-offset-2 text-slate-500">recibo</button></>}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-[14.5px] font-extrabold tracking-tight tabular-nums text-slate-900">{dolares(g.monto)}</div>
+          <div className={`text-[10px] font-semibold uppercase tracking-wider mt-0.5 ${pend ? "text-amber-700" : "text-slate-400"}`}>{pend ? "Pendiente" : "Verificado"}</div>
+        </div>
+        {esAdmin && pend && (
+          <button onClick={() => verificar(g)} aria-label="Verificar"
+            className="w-9 h-9 rounded-xl bg-slate-900 text-white grid place-items-center press shrink-0">
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5L20 7" /></svg>
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const totPend = pendientes.reduce((a, g) => a + Number(g.monto || 0), 0);
+  const nVend = Object.keys(resumen.porVendedor || {}).length;
+
   return (
     <div>
-      {/* Exportar + Filtros */}
-      {esAdmin && (
-        <div className="flex justify-end gap-2 mb-3">
-          <button onClick={exportarCSV}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-600 flex items-center gap-1">
-            Excel
-          </button>
-          <button onClick={exportarPDF}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-600 flex items-center gap-1">
-            PDF
-          </button>
-        </div>
-      )}
-      <div className="flex gap-2 mb-4">
-        {esAdmin && vendedores?.length > 0 && (
-          <select value={quien} onChange={(e) => setQuien(e.target.value)}
-            className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="todos">Todos</option>
-            {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+      {/* Mes + vendedor en una fila */}
+      <div className="flex gap-2 mb-3">
+        <div className="relative flex-1">
+          <select value={mes} onChange={(e) => setMes(e.target.value)}
+            className="w-full appearance-none bg-white rounded-xl pl-3 pr-9 py-2.5 text-[13px] font-semibold text-slate-700">
+            {meses().map((m) => <option key={m.val} value={m.val}>{m.label}</option>)}
           </select>
+          <IconMini k="chevron" className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+        {esAdmin && vendedores?.length > 0 && (
+          <div className="relative flex-1">
+            <select value={quien} onChange={(e) => setQuien(e.target.value)}
+              className="w-full appearance-none bg-white rounded-xl pl-3 pr-9 py-2.5 text-[13px] font-semibold text-slate-700">
+              <option value="todos">Todos</option>
+              {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+            </select>
+            <IconMini k="chevron" className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
         )}
-        <select value={mes} onChange={(e) => setMes(e.target.value)}
-          className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-          {meses().map((m) => <option key={m.val} value={m.val}>{m.label}</option>)}
-        </select>
       </div>
 
-      {/* Totales */}
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
-          <div className="text-2xl font-bold text-slate-900">{money(resumen.total)}</div>
-          <div className="text-xs text-slate-400 uppercase mt-1">Total</div>
+      {/* Total del mes + pendientes */}
+      <div className="bg-white rounded-2xl p-4 flex justify-between items-end anim-in">
+        <div>
+          <div className="text-[28px] font-extrabold tracking-tight leading-none tabular-nums text-slate-900">{dolares(resumen.total)}</div>
+          <div className="text-xs text-slate-500 mt-1.5">{resumen.count} {resumen.count === 1 ? "recibo" : "recibos"}{esAdmin && nVend > 0 ? ` · ${nVend} ${nVend === 1 ? "vendedor" : "vendedores"}` : ""}</div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-3 text-center">
-          <div className="text-2xl font-bold text-slate-900">{resumen.count}</div>
-          <div className="text-xs text-slate-400 uppercase mt-1">Gastos</div>
+        <div className="text-right">
+          {pendientes.length > 0
+            ? <><div className="text-[13px] font-bold text-amber-700">{pendientes.length} sin verificar</div><div className="text-xs text-slate-400 tabular-nums">{dolares(totPend)}</div></>
+            : <div className="text-[13px] font-bold text-emerald-700">Todo verificado</div>}
         </div>
       </div>
 
-      {/* Por vendedor (admin) */}
-      {esAdmin && resumen.porVendedor && Object.keys(resumen.porVendedor).length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 mb-4 overflow-hidden">
-          <div className="px-3 py-2 text-xs text-slate-400 uppercase tracking-wide bg-slate-50 border-b border-slate-200">Por vendedor</div>
-          {Object.entries(resumen.porVendedor).sort((a, b) => b[1].total - a[1].total).map(([nom, d]) => (
-            <div key={nom} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
-              <div><span className="font-semibold text-sm">{nom}</span> <span className="text-xs text-slate-400">· {d.count} gastos</span></div>
-              <span className="font-semibold text-sm">{money(d.total)}</span>
-            </div>
-          ))}
+      {esAdmin && (
+        <div className="flex gap-3 justify-end mt-2 mb-1 px-1">
+          <button onClick={exportarCSV} className="text-xs font-semibold text-slate-500 underline underline-offset-2">Excel</button>
+          <button onClick={exportarPDF} className="text-xs font-semibold text-slate-500 underline underline-offset-2">PDF</button>
         </div>
       )}
 
-      {/* Por tipo */}
-      {Object.keys(resumen.porTipo).length > 0 && (
-        <div className="bg-white rounded-xl border border-slate-200 mb-4 overflow-hidden">
-          <div className="px-3 py-2 text-xs text-slate-400 uppercase tracking-wide bg-slate-50 border-b border-slate-200">Por categoría</div>
-          {Object.entries(resumen.porTipo).sort((a, b) => b[1] - a[1]).map(([t, m]) => (
-            <div key={t} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
-              <span className="text-sm text-slate-600">{tipoNombre(t)}</span>
-              <span className="font-semibold text-sm">{money(m)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Pendientes (admin) */}
-      {esAdmin && pendientes.length > 0 && (
-        <div className="mb-4">
-          <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-            Pendientes de verificar <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-xs ml-1">{pendientes.length}</span>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            {pendientes.map((g) => (
-              <div key={g.id} className="p-3 border-b border-slate-100 last:border-b-0">
-                <div className="flex justify-between items-start mb-2">
-                  <div>
-                    <div className="font-semibold text-sm">{g.descripcion}</div>
-                    <div className="text-xs text-slate-400">{g.vendedor} · {tipoNombre(g.tipo)} · {fechaCorta(g.fecha)}</div>
-                  </div>
-                  <span className="font-semibold text-sm">{money(g.monto)}</span>
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => verificar(g)}
-                    className="flex-1 bg-slate-900 text-white text-sm py-2 rounded-lg font-semibold">✓ Verificar</button>
-                  {g.recibo_path && (
-                    <button onClick={() => verRecibo(g.recibo_path)}
-                      className="px-3 py-2 rounded-lg border border-slate-300 text-sm">Ver recibo</button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Lista de gastos */}
-      <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-        {esAdmin ? "Todos los gastos" : "Mis gastos"}
-      </div>
+      {/* Lista: pendientes primero */}
       {gastos.length === 0 ? (
-        <p className="text-sm text-slate-400 text-center py-8">Sin gastos en este período.</p>
+        <p className="text-sm text-slate-400 text-center py-10">Sin gastos en este mes.</p>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          {(esAdmin ? verificados : gastos).map((g) => (
-            <div key={g.id} className="flex justify-between items-center px-3 py-2.5 border-b border-slate-100 last:border-b-0">
-              <div className="min-w-0">
-                <div className={`font-medium text-sm truncate ${g.verificada_at ? "text-slate-500" : ""}`}>{g.descripcion}</div>
-                <div className="text-xs text-slate-400">
-                  {esAdmin ? `${g.vendedor} · ` : ""}{tipoNombre(g.tipo)} · {fechaCorta(g.fecha)}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className={`font-semibold text-sm ${g.verificada_at ? "text-slate-500" : ""}`}>{money(g.monto)}</span>
-                {g.verificada_at ? (
-                  <span className="text-emerald-600 text-xs">✓</span>
-                ) : (
-                  <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full">Pendiente</span>
-                )}
-                {g.recibo_path && (
-                  <button onClick={() => verRecibo(g.recibo_path)} className="text-slate-400 text-xs">Ver recibo</button>
-                )}
-              </div>
-            </div>
-          ))}
+        <div className="bg-white rounded-2xl mt-3 overflow-hidden anim-in">
+          {[...pendientes, ...verificados].map((g) => <Fila key={g.id} g={g} />)}
         </div>
       )}
 
-      {/* Botón registrar */}
+      {esAdmin && Object.keys(resumen.porTipo).length > 0 && (
+        <div className="mt-3">
+          <Seccion titulo="Desglose" resumen="Por vendedor y por categoría" explica="Cómo se reparte el total del mes.">
+            {resumen.porVendedor && Object.keys(resumen.porVendedor).length > 0 && (
+              <div className="mt-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Por vendedor</div>
+                {Object.entries(resumen.porVendedor).sort((a, b) => b[1].total - a[1].total).map(([nom, d]) => (
+                  <div key={nom} className="flex justify-between items-center py-2 border-t border-slate-100 text-sm">
+                    <span className="font-medium text-slate-900">{nom} <span className="text-xs text-slate-400">· {d.count}</span></span>
+                    <span className="font-bold tabular-nums">{dolares(d.total)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Por categoría</div>
+              {Object.entries(resumen.porTipo).sort((a, b) => b[1] - a[1]).map(([t, m]) => (
+                <div key={t} className="flex justify-between items-center py-2 border-t border-slate-100 text-sm">
+                  <span className="text-slate-700">{tipoNombre(t)}</span>
+                  <span className="font-bold tabular-nums">{dolares(m)}</span>
+                </div>
+              ))}
+            </div>
+          </Seccion>
+        </div>
+      )}
+
+      {/* Nuevo gasto, flotante sobre las pestanas */}
       <button onClick={() => setRegistrando(true)}
-        className="w-full bg-slate-900 text-white rounded-lg py-3.5 font-semibold mt-4">
-        + Registrar gasto
+        className="fixed right-4 z-20 bg-slate-900 text-white rounded-2xl px-4 py-3 text-[13px] font-bold shadow-lg press flex items-center gap-2"
+        style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}>
+        <span className="text-lg leading-none">+</span> Nuevo gasto
       </button>
 
       {/* Visor de recibo */}
@@ -2607,7 +2588,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`max-w-2xl mx-auto p-4 ${verTabs ? "pb-28" : ""}`}>
+      <main key={tab} className={`max-w-2xl mx-auto p-4 anim-fade ${verTabs ? "pb-28" : ""}`}>
         {tab === "nueva" && (
           <NuevaVisita user={user} clientes={clientes} pueblos={pueblos} tick={tick} onActiva={setEnVisita}
             onGuardado={() => { cargarVisitas(); setTick((t) => t + 1); }} />
@@ -2687,8 +2668,8 @@ export default function App() {
       )}
 
       {masAbierto && (
-        <div className="fixed inset-0 z-40 bg-black/40 flex items-end" onClick={() => setMasAbierto(false)}>
-          <div className="w-full max-w-2xl mx-auto bg-white rounded-t-2xl p-4 space-y-2"
+        <div className="fixed inset-0 z-40 bg-black/40 flex items-end anim-fade" onClick={() => setMasAbierto(false)}>
+          <div className="w-full max-w-2xl mx-auto bg-white rounded-t-2xl p-4 space-y-2 anim-sheet"
             style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom))" }}
             onClick={(e) => e.stopPropagation()}>
             <div className="text-xs font-semibold text-slate-600 uppercase tracking-wider px-1 pb-1">Más</div>
